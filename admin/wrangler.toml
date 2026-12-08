@@ -2,14 +2,14 @@ name = "kripton-lab-admin"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+keep_vars = true
+preview_urls = false
 [vars]
-ADMIN_ORIGIN = "https://REPLACE_WITH_WORKER_URL"
-TWITCH_CLIENT_ID = "REPLACE_WITH_TWITCH_CLIENT_ID"
-TWITCH_OWNER_ID = "REPLACE_WITH_NUMERIC_TWITCH_ID"
+ADMIN_ORIGIN = "https://kripton-lab-admin.ilya427855.workers.dev"
 [[d1_databases]]
 binding = "DB"
 database_name = "kripton-lab-admin"
-database_id = "REPLACE_WITH_D1_UUID"
+database_id = "1786e042-2fcd-407c-82b9-e9b2102a9ab8"
 migrations_dir = "migrations"
 [[rules]]
 type = "Text"
