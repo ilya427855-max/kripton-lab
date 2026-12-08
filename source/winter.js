@@ -21,8 +21,8 @@
     const buttons=[...panel.querySelectorAll('[data-kr36-effect]')];let storageFailed=false;
     function refresh(){
       const now=Date.now(),winter=modeAt(now)==='winter';apply(now);select.value=state.theme;
-      kicker.textContent=winter?'ЗИМНИЙ ПРОТОКОЛ / 2026–2027':'НАСТРОЙКИ ТЕРМИНАЛА';
-      title.textContent=winter?'FROST PROTOCOL · Полярный сектор 36':'Стандартный режим лаборатории';
+      kicker.textContent='ОФОРМЛЕНИЕ САЙТА';
+      title.textContent='Настройки оформления';
       if(!winter)time.textContent='Зимние эффекты сохранены и включатся вместе с зимней темой.';
       else if(now<NY){const m=Math.max(0,Math.ceil((NY-now)/60000));time.textContent='До 2027 года: '+Math.floor(m/1440)+' д. '+Math.floor(m%1440/60)+' ч. '+m%60+' мин. · МСК';}
       else if(now<END)time.textContent='С Новым 2027 годом! Автоматическая зимняя тема до 14 января включительно.';
