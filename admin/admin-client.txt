@@ -1,0 +1,30 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let selected=null, requestId=null, busy=false,lookupSeq=0;
+const status=t=>{$('status').textContent=t};
+async function api(path,method='GET',body){
+ const r=await fetch(path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
+ const data=await r.json().catch(()=>({error:'Ошибка сервера'}));
+ if(!r.ok)throw Error(data.error||'Ошибка запроса');
+ return data;
+}
+function loginUI(){selected=null;$('panel').hidden=true;$('login').hidden=false;}
+async function loadHistory(){
+ const data=await api('/api/rewards');const host=$('history');host.replaceChildren();
+ if(!data.items.length){host.textContent='Операций пока нет.';return;}
+ for(const item of data.items){
+  const row=document.createElement('article');row.className='entry';
+  const strong=document.createElement('strong');strong.textContent='@'+item.target_login+' · +'+item.xp+' XP · +'+item.isotopes+' Kr-36';
+  const p=document.createElement('p');p.textContent=item.reason+' · '+new Date(item.created_at*1000).toLocaleString('ru-RU')+' · '+(item.status==='pending'?'Ожидает интеграции':'Отменено');
+  row.append(strong,p);
+  if(item.status==='pending'){const b=document.createElement('button');b.type='button';b.textContent='Отменить';b.addEventListener('click',async()=>{if(!confirm('Отменить эту ожидающую награду?'))return;b.disabled=true;try{await api('/api/rewards/cancel','POST',{id:item.id});status('Операция отменена.');await loadHistory()}catch(e){status(e.message);b.disabled=false}});row.append(b);}
+  host.append(row);
+ }
+}
+async function initialize(){try{const me=await api('/api/me');$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;await loadHistory()}catch(e){loginUI();status(e.message==='Требуется вход'?'':e.message)}}
+$('lookup').addEventListener('submit',async e=>{e.preventDefault();const seq=++lookupSeq;selected=null;requestId=null;$('submit').disabled=true;$('profile').textContent='Загрузка…';try{const login=$('target').value.trim().toLowerCase();const p=await api('/api/profile?login='+encodeURIComponent(login));if(seq!==lookupSeq||$('target').value.trim().toLowerCase()!==login)return;selected=p.login;requestId=crypto.randomUUID();$('profile').textContent='@'+p.login+' · '+p.xp+' XP · '+p.isotopes+' Kr-36';$('submit').disabled=busy}catch(e){if(seq===lookupSeq)$('profile').textContent=e.message}});
+$('target').addEventListener('input',()=>{lookupSeq++;selected=null;requestId=null;$('submit').disabled=true;$('profile').textContent='Подтвердите новый ник поиском.'});
+$('reward').addEventListener('submit',async e=>{e.preventDefault();if(busy||!selected||!requestId)return;const xp=Number($('xp').value),isotopes=Number($('kr').value),reason=$('reason').value.trim();if(xp===0&&isotopes===0){status('Укажи хотя бы одну награду.');return}if(!confirm('Записать для @'+selected+': +'+xp+' XP, +'+isotopes+' Kr-36? Баланс пока не изменится.'))return;busy=true;$('submit').disabled=true;const id=requestId;try{const r=await api('/api/rewards','POST',{id,login:selected,xp,isotopes,reason});status(r.status==='cancelled'?'Эта операция ранее отменена.':'Награда в очереди; баланс пока не изменён.');if(requestId===id){$('reward').reset();requestId=crypto.randomUUID();}await loadHistory()}catch(e){status(e.message)}finally{busy=false;$('submit').disabled=!selected}});
+$('logout').addEventListener('click',async()=>{try{await api('/auth/logout','POST',{});loginUI();status('Выход выполнен.')}catch(e){status(e.message)}});
+$('refresh').addEventListener('click',()=>loadHistory().catch(e=>status(e.message)));
+initialize();

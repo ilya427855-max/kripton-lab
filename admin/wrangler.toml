@@ -1,0 +1,17 @@
+name = "kripton-lab-admin"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+[vars]
+ADMIN_ORIGIN = "https://REPLACE_WITH_WORKER_URL"
+TWITCH_CLIENT_ID = "REPLACE_WITH_TWITCH_CLIENT_ID"
+TWITCH_OWNER_ID = "REPLACE_WITH_NUMERIC_TWITCH_ID"
+[[d1_databases]]
+binding = "DB"
+database_name = "kripton-lab-admin"
+database_id = "REPLACE_WITH_D1_UUID"
+migrations_dir = "migrations"
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.css", "**/admin-client.txt"]
+fallthrough = true
