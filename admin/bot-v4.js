@@ -1,3 +1,4 @@
+import { catStatus, catV4 } from './cat-v4.js';
 import { chatStatus, chatV4 } from './chat-v4.js';
 import { registerV4 } from './register-v4.js';
 // Authenticated Streamer.bot bridge. No public game writes and no automatic identity claims.
@@ -52,8 +53,9 @@ export async function botV4(req,env,u,{json,readBody}){
  if(u.pathname==='/bot/v4/status'&&req.method==='GET'){
   const s=await getState(db);
   if(!s)return send({error:'schema_unavailable'},503);
-  return send({ok:true,authenticated:true,mode:s.mode,experiment_triggers:s.experiment_triggers,experiments_ready:ready(s),can_experiment:enabled(s),...await chatStatus(db)});
+  return send({ok:true,authenticated:true,mode:s.mode,experiment_triggers:s.experiment_triggers,experiments_ready:ready(s),can_experiment:enabled(s),...await chatStatus(db),...await catStatus(db)});
  }
+ if(u.pathname==='/bot/v4/cat'&&req.method==='POST')return catV4(db,env,await readBody(req),send);
  if(u.pathname==='/bot/v4/chat'&&req.method==='POST')return chatV4(db,env,await readBody(req),send);
  if(u.pathname==='/bot/v4/register'&&req.method==='POST')return registerV4(db,env,await readBody(req),send);
  if(u.pathname!=='/bot/v4/experiment'||req.method!=='POST')return send({error:'not_found'},404);

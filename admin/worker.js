@@ -139,7 +139,9 @@ async function publicV4(req,env,u){
    const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
     b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
     COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
-    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions
+    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions,
+    (SELECT COUNT(*) FROM kr36_v4_ledger l WHERE l.profile_id=p.profile_id AND l.kind IN ('cat_pet','cat_feed','cat_bite')) cat_since_migration,
+    CASE WHEN i.source_key IS NULL AND p.source_key LIKE 'twitch:%' THEN 1 ELSE 0 END new_account
     FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
     JOIN kr36_v4_state s ON s.id=1
     LEFT JOIN kr36_import_users i ON i.snapshot_id=s.snapshot_id AND i.source_key=p.source_key
@@ -147,7 +149,7 @@ async function publicV4(req,env,u){
    if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
    if(!rows.length)return send(null);
    const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:counter(r.catActions)});
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration});
   }
   if(path==='/public/v4/leaderboard'){
    const result=await db.prepare(`WITH candidates AS (
