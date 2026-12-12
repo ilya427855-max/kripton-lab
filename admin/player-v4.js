@@ -55,7 +55,7 @@ export async function playerV4(req,env,u,helpers){
  if(m==='GET'&&p==='/capsule/me')return json({login:identity.login,back,...await playerCapsuleInfo(db,identity)});
  if(m==='POST'&&p==='/capsule/open'){
   const b=await readBody(req);
-  if(!b||typeof b.protocol!=='string')return json({error:'Выберите протокол'},400);
+  if(!b||typeof b.protocol!=='string'||b.confirmed_risk!==true)return json({error:'Выберите протокол и подтвердите риск потери ресурсов'},400);
   return openPlayerCapsule(db,identity,b.protocol,json);
  }
  return json({error:'Метод не поддерживается'},405);
