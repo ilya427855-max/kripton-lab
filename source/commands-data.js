@@ -4,7 +4,7 @@
   const commands = [
     {
       id:'profile',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Моё досье',command:'!профиль',aliases:['!досье','!profile'],cost:0,cooldown:commonCooldown,
-      description:'Покажи ранг, опыт и изотопы в чате и оверлее. Бот также отправит текущее досье в Firebase.'
+      description:'Команда чата и оверлея. Во время перехода старый бот может показывать неактуальные данные; рабочий баланс смотри в досье D1.'
     },
     {
       id:'experiment',category:'РЕАКТОР',name:'Штатный эксперимент',command:'!эксперимент',aliases:['!exp','!опыт'],cost:0,cooldown:'Один штатный опыт в сутки, сброс в 00:00 UTC (03:00 МСК). После аварии — 15 минут карантина. ' + commonCooldown,
@@ -28,7 +28,7 @@
     },
     {
       id:'capsule',category:'КАПСУЛА ДНЯ',name:'Получить код капсулы',command:'',syntax:'!код <код из твоей капсулы>',action:'capsule',aliases:['!код','!капсула','!claim'],cost:0,cooldown:'Одна погашенная капсула в сутки, сброс в 00:00 UTC (03:00 МСК). ' + commonCooldown,
-      description:'Открой настоящую капсулу сайта, затем скопируй выданный код в Twitch-чат. Обычная награда — 35–65 XP и возможный Kr-36; овердрайв — 100 XP и один Kr-36.'
+      description:'Капсулы временно отключены на время перехода к серверной выдаче V4. Ранее сохранённые капсулы не удалены.'
     },
     {
       id:'market',category:'ЧЁРНЫЙ РЫНОК',name:'Посмотреть рынок в чате',command:'!крафт',aliases:['!рынок'],cost:0,cooldown:commonCooldown,
@@ -64,7 +64,7 @@
     },
     {
       id:'top',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Топ исследователей в чате',command:'!топ',aliases:['!лидеры','!top'],cost:0,cooldown:commonCooldown,
-      description:'Покажи трёх лидеров по XP из локальных данных бота и вызови событие рейтинга в оверлее. На сайте отображается отдельный топ-10 из Firebase.'
+      description:'Команда рейтинга в чате. Актуальный топ-10 новой базы D1 доступен в Зале славы; бот ещё подключается к V4.'
     },
     {
       id:'level',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Мой уровень допуска',command:'!уровень',aliases:['!допуск','!lvl'],cost:0,cooldown:commonCooldown,
@@ -104,10 +104,6 @@
     {
       id:'clear-badge',category:'ГАРДЕРОБ',name:'Снять значок',command:'!значок снять',aliases:[],cost:0,cooldown:commonCooldown,
       description:'Убери активный значок из профиля и оверлея. Купленный допуск к значку остаётся в данных бота.'
-    },
-    {
-      id:'sync',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Синхронизировать своё досье',command:'!синхрон',aliases:['!синхрон','!sync','!пуш','!push'],cost:0,cooldown:'Отдельный кулдаун этой команды в текущем коде не задан.',
-      description:'Принудительно отправь свои текущие локальные данные бота в Firebase, затем обнови досье на сайте. Команда копируется без чужого ника.'
     }
   ];
   window.KRIPTON_COMMANDS = Object.freeze(commands.map(command => Object.freeze({

@@ -101,8 +101,62 @@ async function economyV4(req,env,u){
  }
  return json({error:'Не найдено'},404);
 }
+// Public website: only the previously public dossier and bounded top-10.
+const SITE_ORIGIN='https://ilya427855-max.github.io';
+function publicJson(req,data,status=200){
+ const extra={'Vary':'Origin','Cache-Control':status===200?'public, max-age=15':'no-store'};
+ if(req.headers.get('Origin')===SITE_ORIGIN)extra['Access-Control-Allow-Origin']=SITE_ORIGIN;
+ return response(JSON.stringify(data),'application/json; charset=utf-8',status,extra);
+}
+async function publicV4(req,env,u){
+ const send=(data,status)=>publicJson(req,data,status);
+ if(u.origin!==env.ADMIN_ORIGIN)return send({error:'Неверный адрес'},403);
+ const origin=req.headers.get('Origin');
+ if(origin&&origin!==SITE_ORIGIN)return send({error:'Неверный источник'},403);
+ if(req.method!=='GET')return send({error:'Только чтение'},405);
+ if(!env.DB)return send({error:'D1 недоступна'},503);
+ try{
+  const path=u.pathname,db=env.DB;
+  if(path==='/public/v4/status'){
+   const s=await db.prepare('SELECT mode FROM kr36_v4_state WHERE id=1').first();
+   if(!s)return send({error:'Экономика не создана'},503);
+   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:false,bot_connected:false});
+  }
+  if(path==='/public/v4/profile'){
+   const login=u.searchParams.get('login');
+   if(!loginPattern.test(login||''))return send({error:'Некорректный Twitch-ник'},400);
+   const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
+    b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
+    COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
+    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions
+    FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
+    JOIN kr36_v4_state s ON s.id=1
+    LEFT JOIN kr36_import_users i ON i.snapshot_id=s.snapshot_id AND i.source_key=p.source_key
+    WHERE (p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?) LIMIT 2`).bind(login,login).all()).results||[];
+   if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
+   if(!rows.length)return send(null);
+   const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:counter(r.catActions)});
+  }
+  if(path==='/public/v4/leaderboard'){
+   const result=await db.prepare(`WITH candidates AS (
+    SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END login,b.xp,b.isotopes,p.twitch_id
+    FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
+    WHERE p.identity_kind IN ('legacy_login','twitch')
+   )
+   SELECT login AS user,xp,isotopes FROM candidates
+   WHERE length(login) BETWEEN 3 AND 25 AND login NOT GLOB '*[^a-z0-9_]*'
+   GROUP BY login HAVING COUNT(*)=1 AND MAX(xp)>0 AND login<>'kriptonilya36'
+   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0
+   ORDER BY xp DESC,login ASC LIMIT 10`).bind(env.TWITCH_OWNER_ID||'').all();
+   return send({version:'4-public',source:'d1',items:(result.results||[]).map(r=>({user:r.user,xp:r.xp,isotopes:r.isotopes}))});
+  }
+  return send({error:'Не найдено'},404);
+ }catch{return send({error:'D1 временно недоступна'},503)}
+}
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
+ if(p.startsWith('/public/v4/'))return publicV4(req,env,u);
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
  if(m==='GET'&&p==='/admin.css')return response(CSS,'text/css; charset=utf-8');
  if(m==='GET'&&p==='/admin.js')return response(CLIENT,'text/javascript; charset=utf-8');
