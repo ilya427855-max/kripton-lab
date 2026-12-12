@@ -11,9 +11,9 @@ INSERT INTO kr36_v5_catalog VALUES
 ('pass','pass','Пропуск Сектора 36',20,1,'Особое оформление пропуска'),
 ('artifact','artifact','Артефакт KR36',30,1,'Коллекционный предмет в досье'),
 ('coffee','coffee','Кофе лаборантам',2,1,'Следующие 10 подходящих начислений +2 XP, без накопления зарядов'),
-('mint','effect','Нано-мята',1,0,'Рейв кота; ожидает подключения OBS'),
-('diversion','effect','Звуковая диверсия',1,0,'Звуковой эффект; ожидает подключения OBS'),
-('alarm','effect','Боевая тревога',2,0,'Тревога на 3 минуты; ожидает подключения OBS')
+('mint','effect','Нано-мята',1,0,'12 секунд анимации кота и музыкального сигнала; требуется OBS'),
+('diversion','effect','Звуковая диверсия',1,0,'6 секунд визуального и звукового эффекта; требуется OBS'),
+('alarm','effect','Боевая тревога',2,0,'Тревога на 3 минуты; требуется OBS')
 ON CONFLICT(sku) DO NOTHING;
 CREATE TABLE IF NOT EXISTS kr36_v5_inventory(profile_id INTEGER NOT NULL REFERENCES kr36_v4_profiles(profile_id),sku TEXT NOT NULL REFERENCES kr36_v5_catalog(sku),source TEXT NOT NULL CHECK(source IN('purchase','legacy','owner','earned')),acquired_at INTEGER NOT NULL DEFAULT(unixepoch()),PRIMARY KEY(profile_id,sku));
 CREATE TABLE IF NOT EXISTS kr36_v5_equipped(profile_id INTEGER NOT NULL REFERENCES kr36_v4_profiles(profile_id),slot TEXT NOT NULL,sku TEXT NOT NULL,PRIMARY KEY(profile_id,slot),FOREIGN KEY(profile_id,sku) REFERENCES kr36_v5_inventory(profile_id,sku));
