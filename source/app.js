@@ -148,6 +148,7 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
             isotopes: safeNumber(cloudData.lab_isotopes ?? cloudData.isotopes),
             title: String(cloudData.lab_active_title ?? cloudData.title ?? ''),
             badge: String(cloudData.lab_active_badge ?? cloudData.badge ?? ''),
+            cosmetics: cloudData.cosmetics&&typeof cloudData.cosmetics==='object'?cloudData.cosmetics:{},
             catActions: (cloudData.lab_cat_actions ?? cloudData.catActions) == null ? null : safeNumber(cloudData.lab_cat_actions ?? cloudData.catActions),
             lastUpdated: safeNumber(cloudData.last_updated),
             capsulesEnabled: cloudData.capsules_enabled===true,
@@ -185,6 +186,9 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
 
 function updateProfileUI() {
     textAt('p-username', userData.username);
+    const cosmetics=userData.cosmetics||{},profile=el('profile');
+    if(profile){for(const [key,value] of Object.entries({color:'neon',frame:'frame',pass:'pass',badge:'pulse'})){profile.dataset['kr'+key[0].toUpperCase()+key.slice(1)]=cosmetics[key]===value?value:'';}}
+    if(el('kr-artifact'))el('kr-artifact').hidden=cosmetics.artifact!=='artifact';
     if (el('username-input') && hasProfile && document.activeElement !== el('username-input')) el('username-input').value = normalizeUser(userData.username);
     const level = userData.level;
     const rankName = RANK_TITLES[level - 1] || 'Стажёр';
@@ -308,9 +312,9 @@ function renderWardrobe() {
             button.type = 'button';
             button.className = `cosmetic-card ${unlocked ? 'unlocked' : verify ? 'verify' : 'locked'}`;
             button.disabled = !unlocked && !verify;
-            button.innerHTML = `<span class="cosmetic-info"><span class="c-name">${escapeHTML(item.name)}</span><span class="c-source">${escapeHTML(item.req || item.desc)}${verify ? ' · Допуск проверит бот' : ''}</span></span><span class="cosmetic-action">${unlocked ? group.action + ' ↗' : verify ? 'Проверить' : 'Закрыто'}</span>`;
-            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Скопировать команду' : 'Заблокировано'}`);
-            button.addEventListener('click', () => copyCmd(group.command + item.name));
+            button.innerHTML = `<span class="cosmetic-info"><span class="c-name">${escapeHTML(item.name)}</span><span class="c-source">${escapeHTML(item.req || item.desc)}${verify ? ' · Проверь инвентарь' : ''}</span></span><span class="cosmetic-action">${unlocked ? group.action + ' ↗' : verify ? 'Проверить' : 'Закрыто'}</span>`;
+            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Открыть инвентарь' : 'Заблокировано'}`);
+            button.addEventListener('click', () => location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule#inventory'));
             fragment.append(button);
         });
         container.replaceChildren(fragment);
