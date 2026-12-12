@@ -1,3 +1,4 @@
+import { playerV4, isPlayerCallback } from './player-v4.js';
 import { capsuleStatus, issueCapsule } from './capsule-v4.js';
 import { identityV4 } from './identity-v4.js';
 import { botV4 } from './bot-v4.js';
@@ -203,6 +204,7 @@ async function handle(req,env){
  if(!config(env))return json({error:'Админка ещё не настроена владельцем'},503);
  if(u.origin!==env.ADMIN_ORIGIN)return json({error:'Неверный адрес'},403);
  if(m==='POST'&&req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
+ if(p==='/capsule'||p.startsWith('/capsule/')||isPlayerCallback(u))return playerV4(req,env,u,{json,response,redirect,cookie,cookies,random,hash,readBody,now});
  if(m==='GET'&&p==='/auth/login'){
   const state=random(),url=new URL('https://id.twitch.tv/oauth2/authorize');
   url.search=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:env.ADMIN_ORIGIN+'/auth/callback',response_type:'code',scope:'',state,force_verify:'true'}).toString();
