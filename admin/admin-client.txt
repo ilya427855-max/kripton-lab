@@ -74,7 +74,7 @@ async function refresh(){
  const failure=results.find(r=>r.status==='rejected');if(failure)status('Часть данных недоступна: '+failure.reason.message);
 }
 async function initialize(){
- try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();await refresh()}
+ try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();await refresh();await loadIdentities()}
  catch(e){loginUI();status(e.message==='Требуется вход'?'':e.message)}
 }
 async function sendPending(){
@@ -110,4 +110,47 @@ $('refresh').addEventListener('click',()=>loadHistory().catch(e=>status(e.messag
 $('refresh-v4').addEventListener('click',()=>loadV4History().catch(e=>status(e.message)));
 $('refresh-economy').addEventListener('click',()=>loadEconomy().catch(e=>status(e.message)));
 window.addEventListener('storage',e=>{if(e.key===STORE&&!busy){readPending();controls()}});
+let identityBusy=false,identitySeq=0;
+async function loadIdentities(){
+ const seq=++identitySeq;
+ const summary=$('identity-summary'),host=$('identity-list');
+ summary.textContent='Проверяем профили…';host.replaceChildren();
+ try{
+  const data=await api('/api/v4/identities');
+  if(seq!==identitySeq||!authenticated)return;
+  summary.textContent='Привязано: '+data.linked+' · Ожидают: '+data.pending+' · Архив: '+data.archived+' · Всего: '+data.profiles;
+  if(data.mode!=='maintenance'){summary.textContent+=' · Привязка отключена';return}
+  if(!data.items.length){host.textContent='Нет профилей для подтверждения.';return}
+  for(const item of data.items){
+   const row=document.createElement('article');row.className='entry';
+   const label=document.createElement('strong');label.textContent='@'+item.login+' · '+fmt(item.xp)+' XP · '+fmt(item.isotopes)+' Kr-36';
+   const detail=document.createElement('p');detail.textContent='Twitch ID ещё не подтверждён.';
+   const button=document.createElement('button');button.type='button';button.textContent='Проверить Twitch';
+   let candidate=null;
+   button.addEventListener('click',async()=>{
+    if(identityBusy||seq!==identitySeq||!authenticated)return;
+    if(candidate&&!confirm('Подтвердить, что @'+item.login+' — именно прежний зритель? Twitch ID: '+candidate.twitch_id+'. Если не уверены, нажмите Отмена.'))return;
+    identityBusy=true;button.disabled=true;
+    try{
+     if(!candidate){
+      const p=await api('/api/v4/identity/preview','POST',{profile_id:item.profile_id,login:item.login});
+      if(!p.ok||!p.candidate||p.profile_id!==item.profile_id||p.candidate.login!==item.login)throw Error('Ответ Twitch не соответствует профилю');
+      candidate=p.candidate;detail.textContent='Twitch: '+candidate.display_name+' · ID '+candidate.twitch_id+' · Требуется ваше подтверждение.';
+      button.textContent='Подтвердить привязку';
+     }else{
+      const p=await api('/api/v4/identity/link','POST',{profile_id:item.profile_id,login:item.login,twitch_id:candidate.twitch_id,confirmed:true});
+      if(!p.ok||p.profile_id!==item.profile_id)throw Error('Привязка не подтверждена');
+      status('Профиль @'+item.login+' привязан. Баланс сохранён.');
+      await loadIdentities();
+      if($('target').value.trim().toLowerCase()===item.login)await loadBalance(item.login);
+     }
+    }catch(e){detail.textContent=e.message;candidate=null;button.textContent='Проверить Twitch'}
+    finally{identityBusy=false;button.disabled=false}
+   });
+   row.append(label,detail,button);host.append(row);
+  }
+ }catch(e){if(seq===identitySeq)summary.textContent='Ошибка: '+e.message}
+}
+$('identity-refresh').addEventListener('click',()=>{if(!identityBusy)loadIdentities()});
+
 controls();initialize();
