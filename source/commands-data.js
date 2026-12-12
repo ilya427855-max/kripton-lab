@@ -47,35 +47,12 @@
       description:'Получи ссылку на сайт лаборатории с параметром твоего Twitch-ника. Адрес задаётся в коде бота.'
     },
     {
-      id:'equip-title',category:'ГАРДЕРОБ',name:'Выбрать звание',command:'',syntax:'!титул <название>',action:'wardrobe',aliases:['!титул'],cost:0,cooldown:commonCooldown,
-      description:'Открой гардероб, выбери доступное звание и скопируй точную команду. Право на звание проверяет бот; повторное надевание не расходует изотопы.',
-      options:[
-        {name:'Стажёр',command:'!титул Стажёр',condition:'Базовое звание, доступно всем.'},
-        {name:'Лаборант',command:'!титул Лаборант',condition:'Базовое звание, доступно всем.'},
-        {name:'Следопыт бункера',command:'!титул Следопыт бункера',condition:'Не менее 10 активных дней в данных бота.'},
-        {name:'Укротитель Плазмы',command:'!титул Укротитель Плазмы',condition:'Не менее 25 экспериментов.'},
-        {name:'Контрабандист Ядра',command:'!титул Контрабандист Ядра',condition:'Сохранённый флаг покупки титула.'},
-        {name:'Создатель Вселенной',command:'!титул Создатель Вселенной',condition:'Уровень 20.'},
-        {name:'Верховный Архитектор Сингулярности',command:'!титул Верховный Архитектор Сингулярности',condition:'Уровень 20.'}
-      ]
+      id:'equip-title',category:'ГАРДЕРОБ',name:'Выбрать или снять звание',command:'',action:'wardrobe',aliases:[],cost:0,cooldown:commonCooldown,
+      description:'Открой личный терминал и надень любое уже открытое звание. Оно остаётся доступным после потери уровня; повторная экипировка бесплатна.'
     },
     {
-      id:'equip-badge',category:'ГАРДЕРОБ',name:'Выбрать значок',command:'',syntax:'!значок <название>',action:'wardrobe',aliases:['!значок'],cost:0,cooldown:commonCooldown,
-      description:'Перейди в гардероб за точной командой значка. Бот отдельно проверяет уровень, число действий с котом или сохранённый флаг покупки.',
-      options:[
-        {name:'[Стажёр]',command:'!значок [Стажёр]',condition:'Базовый значок, доступен всем.'},
-        {name:'[🐾]',command:'!значок [🐾]',condition:'Не менее 15 действий с котом в данных бота.'},
-        {name:'[⚡]',command:'!значок [⚡]',condition:'Уровень 10 или выше.'},
-        {name:'[☣️]',command:'!значок [☣️]',condition:'Сохранённый флаг покупки значка Синдиката.'}
-      ]
-    },
-    {
-      id:'clear-title',category:'ГАРДЕРОБ',name:'Снять звание',command:'!титул снять',aliases:[],cost:0,cooldown:commonCooldown,
-      description:'Убери активное звание из профиля и оверлея. Купленный допуск к титулу остаётся в данных бота.'
-    },
-    {
-      id:'clear-badge',category:'ГАРДЕРОБ',name:'Снять значок',command:'!значок снять',aliases:[],cost:0,cooldown:commonCooldown,
-      description:'Убери активный значок из профиля и оверлея. Купленный допуск к значку остаётся в данных бота.'
+      id:'equip-badge',category:'ГАРДЕРОБ',name:'Выбрать или снять значок',command:'',action:'wardrobe',aliases:[],cost:0,cooldown:commonCooldown,
+      description:'В личном терминале видны все заработанные и купленные значки. Смена значка бесплатна.'
     }
   ];
   window.KRIPTON_COMMANDS = Object.freeze(commands.map(command => Object.freeze({
