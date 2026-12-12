@@ -1,3 +1,4 @@
+import { CAPSULE_RULES, riskOutcome } from './risk-v4.js';
 // Website issues a non-secret daily code; only the linked Twitch chat identity can redeem it.
 const LOGIN=/^[a-z0-9_]{3,25}$/;
 const ID=/^[1-9][0-9]{0,24}$/;
@@ -5,10 +6,9 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE=/^[A-F0-9]{8}$/;
 const SERVICE=new Set(['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot']);
 const dayOf=n=>new Date(n*1000).toISOString().slice(0,10);
-function roll(min,max){const n=max-min+1,a=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a)}while(a[0]>=limit);return min+a[0]%n}
 function newCode(){return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()}
 export async function capsuleStatus(db){
- const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_capsule_state','kr36_v4_capsules')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v2','kr36_v4_capsule_apply')) capsule_triggers,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_capsule_guard') obsolete_guard").first();
+ const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_capsule_state','kr36_v4_capsules')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v3','kr36_v4_capsule_apply')) capsule_triggers,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard','kr36_v4_capsule_guard_v2')) obsolete_guard").first();
  if(!r||r.installed!==2||r.capsule_triggers!==2||r.obsolete_guard!==0)return {capsule_ready:false,capsule_triggers:r?.capsule_triggers||0,can_capsule:false};
  const s=await db.prepare('SELECT s.mode,c.enabled FROM kr36_v4_state s JOIN kr36_v4_capsule_state c ON c.id=s.id WHERE s.id=1').first();
  return {capsule_ready:!!s,capsule_triggers:2,can_capsule:!!s&&s.mode==='live'&&s.enabled===1};
@@ -27,7 +27,7 @@ export async function issueCapsule(db,b,send){
  await db.prepare(`INSERT INTO kr36_v4_capsules(profile_id,day,code,issued_at)
  SELECT p.profile_id,?,?,? FROM kr36_v4_profiles p WHERE p.profile_id=? AND p.identity_kind='twitch' AND p.twitch_login=?
  AND date('now')=? AND EXISTS(SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_capsule_state c ON c.id=s.id WHERE s.id=1 AND s.mode='live' AND c.enabled=1)
- AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v2','kr36_v4_capsule_apply'))
+ AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v3','kr36_v4_capsule_apply'))
  ON CONFLICT(profile_id,day) DO NOTHING`).bind(day,newCode(),now,id,b.login,day).run();
  const c=await db.prepare("SELECT c.code,c.claim_event FROM kr36_v4_capsules c JOIN kr36_v4_profiles p ON p.profile_id=c.profile_id WHERE c.profile_id=? AND c.day=? AND p.identity_kind='twitch' AND p.twitch_login=? AND date('now')=?").bind(id,day,b.login,day).first();
  if(!c||!(await capsuleStatus(db)).can_capsule)return send({ok:false,status:'maintenance_or_retry'});
@@ -43,14 +43,14 @@ async function redeem(db,b,send,web,protocol){
  FROM kr36_v4_ledger l JOIN kr36_v4_profiles p ON p.profile_id=l.profile_id LEFT JOIN kr36_v4_capsules c ON c.claim_event=l.event_id WHERE l.event_id=?`).bind(event).first();
  const reply=(r,replay)=>r.kind!=='capsule'||r.twitch_id!==b.twitch_id||r.code!==b.code?send({error:'event_conflict'},409):send({ok:true,status:'applied',replay,event_id:b.event_id.toLowerCase(),outcome:r.reason,xp_delta:r.xp_delta,isotopes_delta:r.isotopes_delta,xp:r.xp_after,isotopes:r.isotopes_after});
  const prior=await receipt();if(prior)return reply(prior,true);
+ if(!web&&b.confirmed_risk!==true)return send({ok:false,status:'risk_confirmation_required'});
  if(!(await capsuleStatus(db)).can_capsule)return send({ok:false,status:'maintenance'});
  const p=await db.prepare(`SELECT p.profile_id,b.xp,b.isotopes,b.revision FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id WHERE p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=?`).bind(b.twitch_id,b.login).first();
  if(!p)return send({ok:false,status:'identity_pending'});
  const c=await db.prepare('SELECT code,claim_event FROM kr36_v4_capsules WHERE profile_id=? AND day=?').bind(p.profile_id,day).first();
  if(!c||c.code!==b.code)return send({ok:false,status:'invalid_code'});
  if(c.claim_event)return send({ok:false,status:'already_claimed'});
- const over=protocol==='classic'&&roll(1,100)<=10,gain=protocol==='stable'?60:protocol==='isotope'?40:over?100:roll(35,65),iso=protocol==='isotope'||over||roll(1,100)<=(protocol==='stable'?25:50)?1:0;
- if(p.xp+gain>2147483647||p.isotopes+iso>2147483647)return send({ok:false,status:'balance_limit'});
+ const r=riskOutcome(CAPSULE_RULES[protocol],p.xp,p.isotopes);
  const w=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason,created_at)
  SELECT ?,p.profile_id,'capsule',?,?,?,?,?,? FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id
  JOIN kr36_v4_capsules c ON c.profile_id=p.profile_id AND c.day=? AND c.code=? AND c.claim_event IS NULL
@@ -58,7 +58,7 @@ async function redeem(db,b,send,web,protocol){
  AND date('now')=? AND NOT EXISTS(SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
  AND NOT EXISTS(SELECT 1 FROM kr36_import_capsules a JOIN kr36_v4_state s ON s.snapshot_id=a.snapshot_id WHERE a.source_key=p.source_key AND a.claim_date=c.day AND a.claimed=1)
  AND EXISTS(SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_capsule_state t ON t.id=s.id WHERE s.id=1 AND s.mode='live' AND t.enabled=1)
- AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v2','kr36_v4_capsule_apply'))`).bind(event,gain,iso,p.xp+gain,p.isotopes+iso,over?'CAPSULE_OVERDRIVE':'CAPSULE_NORMAL',now,day,b.code,p.profile_id,b.twitch_id,b.login,p.revision,p.xp,p.isotopes,day,event).run();
+ AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v3','kr36_v4_capsule_apply'))`).bind(event,r.xp_delta,r.isotopes_delta,r.xp_after,r.isotopes_after,r.outcome,now,day,b.code,p.profile_id,b.twitch_id,b.login,p.revision,p.xp,p.isotopes,day,event).run();
  const saved=await receipt();if(saved)return reply(saved,w.meta.changes!==1);
  const after=await db.prepare('SELECT claim_event FROM kr36_v4_capsules WHERE profile_id=? AND day=?').bind(p.profile_id,day).first();
  return send({ok:false,status:after?.claim_event?'already_claimed':'retry'});
