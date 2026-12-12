@@ -1,3 +1,4 @@
+import { obsV5, sweepObs } from './obs-v5.js';
 import { publicCosmetics, publicMilestones } from './market-v5.js';
 import { playerV4, isPlayerCallback } from './player-v4.js';
 import { capsuleStatus, issueCapsule } from './capsule-v4.js';
@@ -197,6 +198,7 @@ async function publicV4(req,env,u){
 }
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
+ if(p==='/obs'||p.startsWith('/obs/'))return obsV5(req,env,u,{json,response,readBody});
  if(p.startsWith('/bot/v4/'))return botV4(req,env,u,{json,readBody});
  if(p.startsWith('/public/v4/'))return publicV4(req,env,u);
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
@@ -242,4 +244,4 @@ async function handle(req,env){
  if(m==='POST'&&p==='/api/rewards/cancel'){const b=await readBody(req);if(!b||typeof b.id!=='string'||!idPattern.test(b.id))return json({error:'Некорректная операция'},400);const r=await env.DB.prepare("UPDATE rewards SET status='cancelled',cancelled_at=? WHERE id=? AND owner_id=? AND status='pending'").bind(now(),b.id,s.owner_id).run();return r.meta.changes===1?json({ok:true}):json({error:'Операция не найдена или уже отменена'},409);}
  return json({error:'Не найдено'},404);
 }
-export default {async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}}};
+export default {async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}},async scheduled(event,env,ctx){ctx.waitUntil(sweepObs(env.DB))}};
