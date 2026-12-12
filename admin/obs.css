@@ -26,3 +26,29 @@ h1{font-size:19px;margin:3px 0}p{margin:4px 0;color:#d6e8f4;font-size:13px}#time
 @keyframes slide{from{transform:translateY(-8px);opacity:0}to{transform:translateY(0);opacity:1}}@keyframes groove{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(5deg) translateY(-4px)}}@keyframes wave{from{transform:scaleY(.25)}to{transform:scaleY(.92)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #preview-tools{position:absolute;bottom:10px;right:10px;display:flex;gap:6px;align-items:center;color:#e6f7f5;background:#071428e8;padding:8px;border-radius:8px}#preview-tools button{font:inherit;background:#173747;color:#e6f7f5;border:1px solid #52e2d0;border-radius:5px;padding:6px 9px}#preview-tools span{font-size:12px}
+
+#signal-progress[data-step="0"]{width:0%}
+#signal-progress[data-step="1"]{width:4.166666666666666%}
+#signal-progress[data-step="2"]{width:8.333333333333332%}
+#signal-progress[data-step="3"]{width:12.5%}
+#signal-progress[data-step="4"]{width:16.666666666666664%}
+#signal-progress[data-step="5"]{width:20.833333333333336%}
+#signal-progress[data-step="6"]{width:25%}
+#signal-progress[data-step="7"]{width:29.166666666666668%}
+#signal-progress[data-step="8"]{width:33.33333333333333%}
+#signal-progress[data-step="9"]{width:37.5%}
+#signal-progress[data-step="10"]{width:41.66666666666667%}
+#signal-progress[data-step="11"]{width:45.83333333333333%}
+#signal-progress[data-step="12"]{width:50%}
+#signal-progress[data-step="13"]{width:54.166666666666664%}
+#signal-progress[data-step="14"]{width:58.333333333333336%}
+#signal-progress[data-step="15"]{width:62.5%}
+#signal-progress[data-step="16"]{width:66.66666666666666%}
+#signal-progress[data-step="17"]{width:70.83333333333334%}
+#signal-progress[data-step="18"]{width:75%}
+#signal-progress[data-step="19"]{width:79.16666666666666%}
+#signal-progress[data-step="20"]{width:83.33333333333334%}
+#signal-progress[data-step="21"]{width:87.5%}
+#signal-progress[data-step="22"]{width:91.66666666666666%}
+#signal-progress[data-step="23"]{width:95.83333333333334%}
+#signal-progress[data-step="24"]{width:100%}
