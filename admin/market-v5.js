@@ -1,3 +1,4 @@
+import { obsMarketInfo, reserveObs, sweepObs } from './obs-v5.js';
 // Fixed-price market. Identity comes exclusively from the validated player session.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SKU=/^[a-z0-9_]{1,32}$/;
@@ -14,6 +15,7 @@ export async function getMarket(db,identity){
  const state=await marketStatus(db);
  if(!state.market_ready)return {status:'maintenance',...state,items:[],equipped:[],coffee_charges:0};
  if(SERVICE.has(identity.login))return {status:'excluded',...state,items:[],equipped:[],coffee_charges:0};
+ await sweepObs(db);
  const p=await profile(db,identity);
  if(!p)return {status:'identity_pending',...state,items:[],equipped:[],coffee_charges:0};
  const data=await db.prepare(`SELECT c.sku,c.slot,c.name,c.price,c.available,c.description,i.source,
@@ -21,12 +23,13 @@ export async function getMarket(db,identity){
  FROM kr36_v5_catalog c LEFT JOIN kr36_v5_inventory i ON i.sku=c.sku AND i.profile_id=?
  LEFT JOIN kr36_v5_equipped e ON e.sku=c.sku AND e.profile_id=? AND e.slot=c.slot ORDER BY c.price,c.sku`).bind(p.profile_id,p.profile_id).all();
  const coffee=await db.prepare("SELECT charges,last_purchase_day FROM kr36_v5_coffee WHERE profile_id=?").bind(p.profile_id).first();
- const day=new Date().toISOString().slice(0,10);
- return {status:state.can_market?'ready':'maintenance',...state,xp:p.xp,isotopes:p.isotopes,items:(data.results||[]).map(x=>({...x,available:x.available===1&&(x.slot!=='coffee'||state.coffee_ready)})),coffee_charges:coffee?.charges||0,coffee_available:!coffee||coffee.charges===0&&coffee.last_purchase_day!==day};
+ const day=new Date().toISOString().slice(0,10),obs=await obsMarketInfo(db,p.profile_id);
+ return {status:state.can_market?'ready':'maintenance',...state,...obs,xp:p.xp,isotopes:p.isotopes,items:(data.results||[]).map(x=>({...x,available:x.slot==='effect'?obs.obs_available:x.available===1&&(x.slot!=='coffee'||state.coffee_ready)})),coffee_charges:coffee?.charges||0,coffee_available:!coffee||coffee.charges===0&&coffee.last_purchase_day!==day};
 }
 export async function buyMarket(db,identity,b,send){
  if(!b||typeof b.id!=='string'||!UUID.test(b.id)||typeof b.sku!=='string'||!SKU.test(b.sku)||!Number.isSafeInteger(b.price)||b.price<1||b.price>1000)return send({error:'Некорректная покупка'},400);
  if(SERVICE.has(identity.login))return send({ok:false,status:'excluded'});
+ if(['mint','diversion','alarm'].includes(b.sku))return reserveObs(db,identity,b,send);
  const p=await profile(db,identity);
  if(!p)return send({ok:false,status:'identity_pending'});
  const event='market:'+b.id.toLowerCase();
