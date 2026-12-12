@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.env*
+!.env.example
+.dev.vars*
+*.sqlite*
+.local/
+test-results/
+*.bak
+*.log
+KRIPTON_LAB_V7_RELEASE/

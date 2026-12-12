@@ -1,0 +1,16 @@
+﻿capsule: payout 69.35, net -30.65, RTP 69.35%, loss/even/profit [76.0, 8.0, 16.0]
+experiment: payout 31.20, net +1.20, RTP 104.00%, loss/even/profit [58.0, 14.0, 28.0]
+PASS: configuration math, bounds, baseline daily cap
+Simulation: 3 illustrative cohorts x 10,000 users, seed 3607; not live forecast.
+{"cohort": "low", "days": 30, "p10": 330, "p50": 390, "p90": 470, "mean": 400.8, "below_250_pct": 0.01, "mean_kr36_earned": 2.15}
+{"cohort": "low", "days": 90, "p10": 575, "p50": 690, "p90": 845, "mean": 705.73, "below_250_pct": 0.0, "mean_kr36_earned": 7.16}
+{"cohort": "low", "days": 180, "p10": 970, "p50": 1145, "p90": 1365, "mean": 1160.8, "below_250_pct": 0.0, "mean_kr36_earned": 14.67}
+{"cohort": "low", "days": 365, "p10": 1815, "p50": 2075, "p90": 2410, "mean": 2096.97, "below_250_pct": 0.0, "mean_kr36_earned": 30.09}
+{"cohort": "medium", "days": 30, "p10": 237, "p50": 604, "p90": 1326, "mean": 719.53, "below_250_pct": 13.78, "mean_kr36_earned": 6.16}
+{"cohort": "medium", "days": 90, "p10": 575, "p50": 1480, "p90": 2797, "mean": 1602.58, "below_250_pct": 2.0, "mean_kr36_earned": 19.16}
+{"cohort": "medium", "days": 180, "p10": 1369, "p50": 2742, "p90": 4576, "mean": 2892.08, "below_250_pct": 0.2, "mean_kr36_earned": 38.65}
+{"cohort": "medium", "days": 365, "p10": 3322, "p50": 5400, "p90": 7994, "mean": 5552.37, "below_250_pct": 0.02, "mean_kr36_earned": 78.72}
+{"cohort": "high", "days": 30, "p10": 214, "p50": 756, "p90": 2196, "mean": 1002.0, "below_250_pct": 21.39, "mean_kr36_earned": 9.16}
+{"cohort": "high", "days": 90, "p10": 295, "p50": 1767, "p90": 4159, "mean": 2052.63, "below_250_pct": 8.94, "mean_kr36_earned": 28.18}
+{"cohort": "high", "days": 180, "p10": 682, "p50": 3030, "p90": 6427, "mean": 3348.16, "below_250_pct": 4.29, "mean_kr36_earned": 56.67}
+{"cohort": "high", "days": 365, "p10": 1729, "p50": 5554, "p90": 10317, "mean": 5853.82, "below_250_pct": 1.43, "mean_kr36_earned": 115.25}

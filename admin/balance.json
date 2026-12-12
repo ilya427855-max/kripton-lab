@@ -1,0 +1,249 @@
+{
+  "version": "7.0.0-proposed",
+  "timezone": "Europe/Moscow",
+  "activity": {
+    "chat_xp": 5,
+    "chat_cooldown_seconds": 600,
+    "chat_daily_cap_xp": 60,
+    "active_day_xp": 10,
+    "days_per_kr36": 3,
+    "cat_interaction_daily_xp": 12,
+    "cat_sample_daily_xp": 12,
+    "cat_trust_daily_xp": 10,
+    "base_daily_cap_xp": 104,
+    "quest_daily_cap_xp": 25,
+    "event_daily_cap_xp": 100
+  },
+  "capsule": {
+    "cost_xp": 100,
+    "min_balance_xp": 250,
+    "cooldown_seconds": 3600,
+    "daily_cap": 3,
+    "outcomes": [
+      {
+        "id": "o01",
+        "name": "Полное разрушение",
+        "weight_bps": 1500,
+        "payout_xp": 0
+      },
+      {
+        "id": "o02",
+        "name": "Утечка энергии",
+        "weight_bps": 1800,
+        "payout_xp": 10
+      },
+      {
+        "id": "o03",
+        "name": "Нестабильное ядро",
+        "weight_bps": 1600,
+        "payout_xp": 25
+      },
+      {
+        "id": "o04",
+        "name": "Повреждённая капсула",
+        "weight_bps": 1500,
+        "payout_xp": 50
+      },
+      {
+        "id": "o05",
+        "name": "Остаточная энергия",
+        "weight_bps": 1200,
+        "payout_xp": 75
+      },
+      {
+        "id": "o06",
+        "name": "Стабилизация",
+        "weight_bps": 800,
+        "payout_xp": 100
+      },
+      {
+        "id": "o07",
+        "name": "Энергетический импульс",
+        "weight_bps": 600,
+        "payout_xp": 130
+      },
+      {
+        "id": "o08",
+        "name": "Успешный синтез",
+        "weight_bps": 400,
+        "payout_xp": 175
+      },
+      {
+        "id": "o09",
+        "name": "Редкая реакция",
+        "weight_bps": 300,
+        "payout_xp": 250
+      },
+      {
+        "id": "o10",
+        "name": "Аномальный синтез",
+        "weight_bps": 200,
+        "payout_xp": 400
+      },
+      {
+        "id": "o11",
+        "name": "Ядро Kr-36",
+        "weight_bps": 90,
+        "payout_xp": 750
+      },
+      {
+        "id": "o12",
+        "name": "Абсолютная аномалия",
+        "weight_bps": 10,
+        "payout_xp": 2000
+      }
+    ]
+  },
+  "experiment": {
+    "cost_xp": 30,
+    "min_balance_xp": 250,
+    "cooldown_seconds": 0,
+    "daily_cap": 1,
+    "outcomes": [
+      {
+        "id": "o01",
+        "name": "Критический отказ",
+        "weight_bps": 800,
+        "payout_xp": 0
+      },
+      {
+        "id": "o02",
+        "name": "Загрязнение образца",
+        "weight_bps": 1000,
+        "payout_xp": 5
+      },
+      {
+        "id": "o03",
+        "name": "Поломка оборудования",
+        "weight_bps": 1200,
+        "payout_xp": 10
+      },
+      {
+        "id": "o04",
+        "name": "Неудачный синтез",
+        "weight_bps": 1400,
+        "payout_xp": 20
+      },
+      {
+        "id": "o05",
+        "name": "Нестабильная реакция",
+        "weight_bps": 1400,
+        "payout_xp": 25
+      },
+      {
+        "id": "o06",
+        "name": "Нейтральная реакция",
+        "weight_bps": 1400,
+        "payout_xp": 30
+      },
+      {
+        "id": "o07",
+        "name": "Успешный эксперимент",
+        "weight_bps": 1200,
+        "payout_xp": 40
+      },
+      {
+        "id": "o08",
+        "name": "Улучшенный образец",
+        "weight_bps": 800,
+        "payout_xp": 50
+      },
+      {
+        "id": "o09",
+        "name": "Научное открытие",
+        "weight_bps": 400,
+        "payout_xp": 80
+      },
+      {
+        "id": "o10",
+        "name": "Энергетический прорыв",
+        "weight_bps": 250,
+        "payout_xp": 120
+      },
+      {
+        "id": "o11",
+        "name": "Секретный образец",
+        "weight_bps": 100,
+        "payout_xp": 200
+      },
+      {
+        "id": "o12",
+        "name": "Аномалия №36",
+        "weight_bps": 50,
+        "payout_xp": 400
+      }
+    ]
+  },
+  "level_thresholds_1_10": [
+    0,
+    100,
+    250,
+    450,
+    700,
+    1000,
+    1400,
+    1900,
+    2500,
+    3200
+  ],
+  "effects": [
+    {
+      "id": "pet",
+      "price_kr36": 0,
+      "duration_seconds": 4,
+      "global_cooldown_seconds": 10
+    },
+    {
+      "id": "nano_mint",
+      "price_kr36": 1,
+      "duration_seconds": 12,
+      "global_cooldown_seconds": 30
+    },
+    {
+      "id": "energy_pulse",
+      "price_kr36": 1,
+      "duration_seconds": 6,
+      "global_cooldown_seconds": 30
+    },
+    {
+      "id": "alarm",
+      "price_kr36": 2,
+      "duration_seconds": 180,
+      "global_cooldown_seconds": 300
+    },
+    {
+      "id": "radio",
+      "price_kr36": 3,
+      "duration_seconds": 6,
+      "global_cooldown_seconds": 90
+    },
+    {
+      "id": "freeze",
+      "price_kr36": 4,
+      "duration_seconds": 15,
+      "global_cooldown_seconds": 120
+    },
+    {
+      "id": "anomaly",
+      "price_kr36": 5,
+      "duration_seconds": 15,
+      "global_cooldown_seconds": 180
+    },
+    {
+      "id": "protocol36",
+      "price_kr36": 10,
+      "duration_seconds": 25,
+      "global_cooldown_seconds": 300
+    }
+  ],
+  "cat": {
+    "sleep_seconds": 90,
+    "chat_reaction_cooldown_seconds": 5,
+    "queue_cap": 8
+  },
+  "overlay": {
+    "queue_cap": 12,
+    "profile_queue_cap": 6,
+    "profile_ttl_seconds": 30
+  }
+}
