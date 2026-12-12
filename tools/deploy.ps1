@@ -21,10 +21,9 @@ New-LabDirectory $dest
 $cli='.\node_modules\.bin\wrangler.cmd'
 Invoke-LabStep {& $cli d1 export kripton-lab-admin --remote --config admin/wrangler.toml --output "$dest/d1.sql"}
 Invoke-LabStep {node tools/rehearse.js "$dest/d1.sql"}
-Invoke-LabStep {node tools/migration.js "$dest/expand.sql"}
-Invoke-LabStep {& $cli d1 execute kripton-lab-admin --config admin/wrangler.toml --remote --file "$dest/expand.sql" --yes}
-Invoke-LabStep {& $cli deploy --config admin/wrangler.toml --keep-vars}
-if((Invoke-RestMethod "$Worker/health").release -ne '7.0.0'){throw 'Worker smoke failed'}
+Invoke-LabStep {& $cli d1 migrations apply kripton-lab-admin --config admin/wrangler.toml --remote}
+Invoke-LabStep {& $cli deploy --config admin/wrangler.toml --keep-vars --tag $sha}
+if((Invoke-RestMethod "$Worker/health").ok -ne $true){throw 'Worker smoke failed'}
 $check=Get-LabStatus
-if($check.drift -or $check.schema -ne 7){throw 'D1 check failed'}
+if($check.drift -or $check.schema -ne 8 -or $check.release -ne '7.1.0'){throw 'D1 check failed'}
 Write-Output 'Worker deployed. Verify the owner-approved Pages switch and perform live smoke before stream.'

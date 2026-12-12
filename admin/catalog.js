@@ -35,7 +35,8 @@ const effects = [
 ];
 export const badges = Object.entries({
   days: [
-    1, 2, 3, 5, 7, 10, 14, 21, 30, 36, 45, 60, 90, 100, 120, 150, 180, 200, 250, 300, 365, 500, 600, 730,
+    1, 2, 3, 5, 7, 10, 14, 21, 30, 36, 45, 60, 90, 100, 120, 150, 180, 200, 250, 300, 365, 500, 600,
+    730,
   ],
   trust: [22, 26, 30, 36, 40, 50, 60, 70, 80, 90, 100],
   items: [1, 2, 3, 5, 8, 10, 12, 16, 20, 25, 30],
@@ -61,10 +62,10 @@ export const badges = Object.entries({
       n,
   })),
 );
-export const release = '7.0.0';
+export const release = '7.1.0';
 export const defaults = {
   ...base,
-  version: release,
+  version: '7.0.0',
   mode: 'maintenance',
   safe: true,
   flags: {
@@ -90,6 +91,29 @@ export const defaults = {
     scale: 1,
     side: 'right',
     hud: true,
+    catX: 48,
+    catY: 28,
+    catScale: 1,
+    catSide: 'left',
+    hudX: 28,
+    hudY: 128,
+    hudSeconds: 6,
+    catVolume: 0.14,
+    alertVolume: 0.16,
+    showCat: true,
+    alerts: true,
+    chatEnabled: true,
+    chatSeconds: 30,
+    commands: false,
+    bots: false,
+    badges: true,
+    avatars: false,
+    timestamps: false,
+    opacity: 0.84,
+    fontSize: 20,
+    spacing: 9,
+    reverse: false,
+    lines: 4,
     snow: false,
     mute: true,
     pause: false,
@@ -120,15 +144,39 @@ export const defaults = {
 export function check(ok, code = 'INVALID', status = 400) {
   if (!ok) throw Object.assign(new Error(code), { code, status });
 }
-export const int = (x, min = 0, max = 2147483647) => Number.isSafeInteger(x) && x >= min && x <= max;
+export const int = (x, min = 0, max = 2147483647) =>
+  Number.isSafeInteger(x) && x >= min && x <= max;
 export function validate(c) {
+  check(c?.overlay);
+  c.overlay = { ...defaults.overlay, ...c.overlay };
+  const o = c.overlay;
+  check(
+    ['left', 'right'].includes(o.catSide) &&
+      o.catScale >= 0.5 &&
+      o.catScale <= 1.25 &&
+      int(o.catX, 0, 1380) &&
+      int(o.catY, 0, 615) &&
+      int(o.hudX, 0, 1350) &&
+      int(o.hudY, 0, 750) &&
+      int(o.hudSeconds, 5, 8) &&
+      o.catVolume <= 0.4 &&
+      o.alertVolume <= 0.4 &&
+      int(o.chatSeconds, 10, 120) &&
+      o.opacity <= 1 &&
+      int(o.fontSize, 14, 36) &&
+      int(o.spacing, 1, 24) &&
+      int(o.lines, 1, 8),
+  );
   function shape(a, b) {
     check(typeof a === typeof b && a !== null);
     if (typeof b === 'object') {
-      check(Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length);
+      check(
+        Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length,
+      );
       for (const k of Object.keys(b)) shape(a[k], b[k]);
     }
-    if (typeof b === 'string') check(a.trim().length > 0 && a.length < 140 && !/[<>\x00-\x1f]/.test(a));
+    if (typeof b === 'string')
+      check(a.trim().length > 0 && a.length < 140 && !/[<>\x00-\x1f]/.test(a));
     if (typeof b === 'number') check(int(a, 0, 100000) || (a >= 0 && a <= 2 && Number.isFinite(a)));
   }
   shape(c, defaults);
@@ -162,7 +210,9 @@ export function validate(c) {
       loss = 0;
     g.outcomes.forEach((o, i) => {
       check(
-        o.id === base[k].outcomes[i].id && int(o.weight_bps, 1, 10000) && int(o.payout_xp, 0, 10000),
+        o.id === base[k].outcomes[i].id &&
+          int(o.weight_bps, 1, 10000) &&
+          int(o.payout_xp, 0, 10000),
       );
       sum += o.weight_bps;
       ev += o.weight_bps * o.payout_xp;

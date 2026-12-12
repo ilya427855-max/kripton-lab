@@ -7,10 +7,10 @@ foreach($item in @(
  'L02 One controlled D1 receipt, retry and zero drift',
  'L03 Deployed Pages on current release, login, logout and snow',
  'L04 Bot action list, reconnect, offline fallback and no duplicated answers',
- 'L05 Cat, profile opt-in and opt-out, audible radio exactly once, red eyes, mute and stop'
+ 'L05 Cat, profile opt-in and opt-out, audible radio exactly once, red eyes, mute and stop, Donatty native test with moderated long text, TTS off and no duplicate audio'
 )){
  if((Read-Host "$item [PASS]") -cne 'PASS'){throw 'Verification incomplete'}
 }
 New-LabDirectory "$Lab/private"
-@{sha=(git rev-parse HEAD);version=$state.config.v;date=(Get-Date -Format yyyyMMdd);passed='L01-L05'} | ConvertTo-Json | Set-Content "$Lab/private/live.json"
+@{sha=(git rev-parse HEAD);version=$state.config.v;date=(Get-Date -Format yyyyMMdd);passed='L01-L05';donatty='verified';deployment=$state.deployment} | ConvertTo-Json | Set-Content "$Lab/private/live.json"
 & "$Root/CHECK_STREAM_READY.ps1"

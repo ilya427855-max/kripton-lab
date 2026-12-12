@@ -94,6 +94,10 @@ async function body(req, max) {
   check(data && typeof data === 'object' && !Array.isArray(data));
   return data;
 }
+async function availability(db, t) {
+  const h = await health(db, t);
+  return { effectsAvailable: !!(h.bot && h.obs && h.queue < 12) };
+}
 async function route(req, env, u, t, admin) {
   const db = env.DB,
     p = u.pathname,
@@ -104,8 +108,7 @@ async function route(req, env, u, t, admin) {
     'ORIGIN',
     403,
   );
-  if (p === '/health' && m === 'GET')
-    return { release, schema: (await one(db, 'SELECT max(version) v FROM kr36_schema')).v };
+  if (p === '/health' && m === 'GET') return { ok: true };
   if (m === 'OPTIONS') return {};
   const svc = ['/v7/bot', '/v7/relay', '/ready'].includes(p);
   check(m === 'GET' || (m === 'POST' && (svc || o)), 'ORIGIN', 403);
@@ -122,20 +125,92 @@ async function route(req, env, u, t, admin) {
         ).run();
         if (claim.meta.changes) await refreshChannel(env, t);
       }
-      return report(db, t);
+      const r = await report(db, t);
+      return {
+        release: r.release,
+        schema: r.schema,
+        botRelease: r.botRelease,
+        bot: r.bot,
+        obs: r.obs,
+        queue: r.queue,
+        drift: r.drift,
+        twitch: r.twitch,
+        deployment: env.DEPLOYMENT?.id,
+        ownerConfigured: /^[1-9]\d+$/.test(env.TWITCH_OWNER_ID || ''),
+        pending: r.pending.map(({ status }) => ({ status })),
+        config: {
+          v: r.config.v,
+          safe: r.config.safe,
+          mode: r.config.mode,
+          frozen: r.config.frozen,
+          flags: {
+            capsule: r.config.flags.capsule,
+            experiment: r.config.flags.experiment,
+            overlay: r.config.flags.overlay,
+          },
+          overlay: {
+            hud: r.config.overlay.hud,
+            mute: r.config.overlay.mute,
+            pause: r.config.overlay.pause,
+          },
+        },
+      };
     }
     const c = await config(db);
     return p === '/v7/bot'
       ? chat(env, b, t, c, (id, name) => register(env, id, name))
       : relay(db, b, t, c);
   }
-  if (m === 'GET' && p === '/v7/catalog')
-    return { ...(await config(db)), levels, ranks, specialties, badges };
+  if (m === 'GET' && p === '/v7/catalog') {
+    const c = await config(db);
+    const {
+      season,
+      welcome,
+      timezone,
+      capsule,
+      experiment,
+      catalog,
+      quests,
+      recipes,
+      effects,
+      snow,
+    } = c;
+    const enabled = c.mode === 'normal' && !c.safe && !c.frozen;
+    return {
+      season,
+      welcome,
+      timezone,
+      capsule,
+      experiment,
+      catalog,
+      quests,
+      recipes,
+      effects,
+      snow,
+      levels,
+      ranks,
+      specialties,
+      badges,
+      shopOnline: enabled && c.flags.overlay && !c.overlay.pause,
+      enabled,
+      mode: enabled ? 'normal' : 'maintenance',
+      flags: Object.fromEntries(
+        Object.entries(c.flags).map(([k, v]) => [
+          k,
+          v && (enabled || ['snow', 'leaderboards'].includes(k)),
+        ]),
+      ),
+    };
+  }
   if (m === 'GET' && p === '/v7/status')
     return {
       twitch: await channel(db, t),
-      ...(await health(db, t)),
+      ...(await availability(db, t)),
       event: await currentEvent(db, t),
+      completed: await rows(
+        db,
+        "SELECT e.kind,e.score,e.goal,e.until,json_extract(c.body,'$.events['||e.kind||'].name') name FROM v7_events e JOIN v7_config c ON e.v=c.v WHERE e.state='completed' ORDER BY e.rowid DESC LIMIT 10",
+      ),
       time: t,
       cooldowns: await rows(db, 'SELECT kind,max(at) at FROM v7_outbox GROUP BY kind'),
     };
@@ -175,6 +250,10 @@ async function route(req, env, u, t, admin) {
     return { ok: true };
   }
   if (p === '/v7/admin' && m === 'POST') return control(env, uid, b, t);
+  if (p === '/v7/admin') {
+    check(role(env, uid) === 'owner', 'ROLE', 403);
+    check(false, 'METHOD', 405);
+  }
   const w = await wallet(db, uid);
   if (p === '/v7/me' && m === 'GET') {
     const c = await config(db);
@@ -182,6 +261,8 @@ async function route(req, env, u, t, admin) {
       login: user.login,
       avatar: user.avatar,
       role: role(env, uid),
+      onboarding: !!w && !(await one(db, 'SELECT 1 FROM kr36_visits WHERE uid=?', uid)),
+      dates: w ? await rows(db, 'SELECT name,at FROM v7_grant WHERE pid=?', w.pid) : [],
       profile: w
         ? {
             xp: w.xp,
@@ -203,6 +284,11 @@ async function route(req, env, u, t, admin) {
     };
   }
   check(w, 'UNLINKED', 403);
+  if (p === '/v7/onboarding' && m === 'POST') {
+    check(['completed', 'skipped'].includes(b.result) && Object.keys(b).length === 1);
+    await sql(db, 'INSERT OR IGNORE INTO kr36_visits VALUES(?,?,?)', uid, t, b.result).run();
+    return { ok: true };
+  }
   if (p === '/v7/history' && m === 'GET') {
     const start = Number(u.searchParams.get('from') || 0),
       offset = Number(u.searchParams.get('offset') || 0);

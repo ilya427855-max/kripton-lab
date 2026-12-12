@@ -4,6 +4,8 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 keep_vars = true
 preview_urls = false
+[version_metadata]
+binding = "DEPLOYMENT"
 [vars]
 ADMIN_ORIGIN = "https://kripton-lab-admin.ilya427855.workers.dev"
 [[d1_databases]]

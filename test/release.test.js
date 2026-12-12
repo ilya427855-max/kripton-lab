@@ -36,9 +36,9 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
       c,
     );
   await chat(env, { type: 'heartbeat', version: '7.0.4' }, t, c);
-  assert.match((await cmd('!версия', 0)).reply, /Бот 7.0.4 · API 7.0.0 · D1 v7/);
+  assert.deepEqual(await cmd('!версия', 0), {});
   await beat(db, 'obs', t);
-  assert.match((await cmd('!профиль', 11)).reply, /500 XP.*очереди/);
+  assert.match((await cmd('!профиль', 11)).reply, /Ур\./);
   assert.equal((await report(db, t + 12)).botRelease, '7.0.4');
   assert.equal((await one(db, "select count(*) n from v7_heartbeat where name like 'hud:%'")).n, 1);
   db.db.exec("UPDATE v7_wallet SET data=json_remove(data,'$.settings')");
@@ -54,10 +54,10 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
     'капсула',
   ].entries()) {
     const r = await cmd('!' + key, 22 + i * 11);
-    assert.ok(r.reply?.length > 40);
+    assert.ok(r.reply?.length > 5 && r.reply.length <= 220);
     assert.doesNotMatch(r.reply, /500 XP/);
-    if (key === 'эксперимент') assert.match(r.reply, /разреши участие/);
+    if (key === 'эксперимент') assert.match(r.reply, /разреши участие/i);
   }
-  assert.match((await cmd('!версия', 130)).reply, /нет связи/);
+  assert.deepEqual(await cmd('!версия', 0), {});
   assert.equal((await one(db, 'SELECT rev FROM v7_wallet')).rev, 0);
 });

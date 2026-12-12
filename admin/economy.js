@@ -1,4 +1,14 @@
-import { badges, check, dateKeys, draw, int, level, outcome, specialties } from './catalog.js';
+import {
+  defaults,
+  badges,
+  check,
+  dateKeys,
+  draw,
+  int,
+  level,
+  outcome,
+  specialties,
+} from './catalog.js';
 export const sql = (db, s, ...args) => db.prepare(s).bind(...args);
 export const one = (db, s, ...args) => sql(db, s, ...args).first();
 export const rows = async (db, s, ...args) => (await sql(db, s, ...args).all()).results;
@@ -11,7 +21,14 @@ export const hash = async (text) =>
   ).join('');
 export async function config(db) {
   const r = await one(db, 'SELECT * FROM v7_control JOIN v7_config USING(v) WHERE id=1');
-  return { ...JSON.parse(r.body), v: r.v, frozen: r.frozen, stop: r.stop };
+  const c = JSON.parse(r.body);
+  return {
+    ...c,
+    overlay: { ...defaults.overlay, ...c.overlay },
+    v: r.v,
+    frozen: r.frozen,
+    stop: r.stop,
+  };
 }
 export async function reconcile(db) {
   const drift = (await one(db, 'SELECT count(*) n FROM v7_drift')).n;
@@ -42,6 +59,7 @@ export function daily(w, c, t) {
       experiment: 0,
     };
   if (d.week?.key !== week) d.week = { key: week, chat: 0, pet: 0, event: 0, craft: 0, quests: [] };
+  const settings = d.settings || {};
   return {
     experiments: 0,
     accidents: 0,
@@ -51,8 +69,19 @@ export function daily(w, c, t) {
     events: 0,
     seasons: [],
     grants: [],
-    settings: { hud: false, public: false, risk: false, specialty: specialties[0] },
     ...d,
+    settings: {
+      hud: false,
+      public: false,
+      risk: false,
+      specialty: specialties[0],
+      level: !!settings.public,
+      achievements: !!settings.hud,
+      collection: !!settings.hud,
+      stats: !!settings.hud,
+      balance: !!settings.hud,
+      ...settings,
+    },
   };
 }
 export const wallet = (db, uid) =>
@@ -122,7 +151,11 @@ export async function apply(db, uid, id, kind, arg, t, actor = uid) {
     if (!error.status || typeof id !== 'string' || id.length > 128) throw error;
     const saved = await one(db, 'SELECT fingerprint,receipt FROM v7_ledger WHERE id=?', id);
     if (!saved) throw error;
-    check(saved.fingerprint === (await hash(JSON.stringify([uid, actor, kind, arg]))), 'CONFLICT', 409);
+    check(
+      saved.fingerprint === (await hash(JSON.stringify([uid, actor, kind, arg]))),
+      'CONFLICT',
+      409,
+    );
     return JSON.parse(saved.receipt);
   }
 }
@@ -171,6 +204,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       d.completed = (d.completed || 0) + 1;
     }
     function give(i) {
+      d.received ??= {};
+      if (!d.inventory[i]) d.received[i] = t;
       d.inventory[i] = (d.inventory[i] || 0) + 1;
       item = d.lastItem = i;
     }
@@ -260,7 +295,22 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           ['hud', 'public', 'risk'].every((k) => typeof arg[k] === 'boolean') &&
           specialties.includes(arg.specialty),
       );
-      d.settings = { hud: arg.hud, public: arg.public, risk: arg.risk, specialty: arg.specialty };
+      for (const k of [
+        'hud',
+        'public',
+        'risk',
+        'level',
+        'achievements',
+        'collection',
+        'stats',
+        'balance',
+      ]) {
+        if (Object.hasOwn(arg, k)) {
+          check(typeof arg[k] === 'boolean');
+          d.settings[k] = arg[k];
+        } else if (!arg.hud && k !== 'level') d.settings[k] = false;
+      }
+      d.settings.specialty = arg.specialty;
     } else if (kind === 'craft' || kind === 'recycle') {
       check(int(arg, 0, 29));
       if (kind === 'craft') {
@@ -302,7 +352,12 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         409,
       );
       extra.push(
-        guard(db, "EXISTS(SELECT 1 FROM v7_events WHERE id=? AND state='active' AND until>?)", e.id, t),
+        guard(
+          db,
+          "EXISTS(SELECT 1 FROM v7_events WHERE id=? AND state='active' AND until>?)",
+          e.id,
+          t,
+        ),
         s('INSERT INTO v7_contribution VALUES(?,?,?,?)', e.id, pid, slot, choice),
         s(
           "UPDATE v7_events SET score=score+1,rev=rev+1,state=CASE WHEN score+1>=goal THEN 'resolving' ELSE state END WHERE id=?",
@@ -419,7 +474,12 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       d.grants.push(...added);
       if (added.length)
         extra.push(
-          s('INSERT INTO v7_grant SELECT ?,value,? FROM json_each(?)', pid, t, JSON.stringify(added)),
+          s(
+            'INSERT INTO v7_grant SELECT ?,value,? FROM json_each(?)',
+            pid,
+            t,
+            JSON.stringify(added),
+          ),
         );
     }
     const r = {
@@ -483,7 +543,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           t,
         ),
       );
-    if (kind === 'settings' && !d.settings.hud)
+    if (kind === 'settings')
       batch.push(s('DELETE FROM v7_heartbeat WHERE name LIKE ?', 'hud:' + uid + ':%'));
     if (day.quests.length)
       batch.push(

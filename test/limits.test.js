@@ -5,7 +5,8 @@ import { apply, wallet, one, reconcile, currentEvent, config } from '../admin/ec
 import { control } from '../admin/control.js';
 import { beat, chat } from '../admin/stream.js';
 const t = 1797010000;
-const act = (db, kind, arg = null, time = t) => apply(db, '1', crypto.randomUUID(), kind, arg, time);
+const act = (db, kind, arg = null, time = t) =>
+  apply(db, '1', crypto.randomUUID(), kind, arg, time);
 const env = (DB) => ({ DB, TWITCH_OWNER_ID: '99', V7_CUTOVER: 'approved', OPERATORS: '7' });
 test('Moscow midnight does not reset rolling chat cooldown, ranks survive spend', async () => {
   const db = fixture();
@@ -28,7 +29,7 @@ test('shared experiment limit with chat, safe handling of duplicate message', as
     event: crypto.randomUUID(),
   };
   const result = await chat(env(db), command, t, await config(db));
-  assert.match(result.reply, /Баланс/);
+  assert.match(result.reply, /[+-]\d+ XP/);
   await assert.rejects(act(db, 'experiment'), /COOLDOWN/);
   assert.deepEqual(await chat(env(db), command, t + 20, await config(db)), {});
   assert.equal((await wallet(db, '1')).rev, 1);
@@ -36,7 +37,7 @@ test('shared experiment limit with chat, safe handling of duplicate message', as
 test('free event choice, repeat, cap, TTL, weekly and seasonal progress', async () => {
   const db = fixture();
   for (const kind of [2, 7, 6]) {
-    await control(env(db), '7', { op: 'schedule', kind, start: t }, t);
+    await control(env(db), '99', { op: 'schedule', kind, start: t }, t);
     const e = await currentEvent(db, t);
     await act(db, 'contribute', { id: e.id, choice: kind === 2 ? 'юг' : '' });
     const done = await currentEvent(db, t);
@@ -51,13 +52,13 @@ test('free event choice, repeat, cap, TTL, weekly and seasonal progress', async 
   assert(data.week.quests.includes(6));
   assert.equal(data.inventory[29], 1);
   assert.equal(data.grants.length, new Set(data.grants).size);
-  await control(env(db), '7', { op: 'schedule', kind: 3, start: t }, t);
+  await control(env(db), '99', { op: 'schedule', kind: 3, start: t }, t);
   const e = await currentEvent(db, t);
   assert.equal((await currentEvent(db, e.until + 1)).state, 'completed');
 });
-test('operator mute, pause, skip and exactly one pre-start refund', async () => {
+test('owner mute, pause, skip and exactly one pre-start refund', async () => {
   const db = fixture();
-  const run = (op) => control(env(db), '7', { op }, t);
+  const run = (op) => control(env(db), '99', { op }, t);
   await beat(db, 'bot', t);
   await beat(db, 'obs', t);
   await run('mute');

@@ -9,6 +9,32 @@ const totals = () =>
   row(
     'select count(*) profiles,sum(xp) xp,sum(isotopes) kr,(select count(*) from kr36_v4_achievements) achievements from kr36_v4_balances',
   );
+
+if (row("SELECT count(*) n FROM sqlite_master WHERE name='v7_wallet'").n) {
+  const snapshot = () =>
+    [
+      'v7_wallet',
+      'v7_ledger',
+      'v7_grant',
+      'v7_config',
+      'kr36_v4_profiles',
+      'kr36_v4_achievements',
+    ].map((t) => JSON.stringify(db.prepare('SELECT * FROM ' + t).all()));
+  const initial = snapshot(),
+    migration = readFileSync('admin/migrations/0002_visits.sql', 'utf8');
+  for (const mode of ['rollback', 'commit', 'commit']) {
+    db.exec('begin;' + migration + '\n' + mode + ';');
+    const current = snapshot();
+    assert(current.every((s, i) => initial[i] === s));
+    assert.equal(row('PRAGMA integrity_check').integrity_check, 'ok');
+    assert.equal(row('PRAGMA foreign_key_check'), undefined);
+    assert.equal(row('SELECT count(*) n FROM v7_drift').n, 0);
+  }
+  console.log(
+    'Preserved existing ledger, wallets, profiles, grants and config. Rollback and double migration checked.',
+  );
+  process.exit(0);
+}
 const before = totals();
 const stored = JSON.stringify(
   db
@@ -30,7 +56,9 @@ for (let i = 0; i < 2; i++) {
   assert.equal(
     JSON.stringify(
       db
-        .prepare('select profile_id,active_days,title,badge from kr36_v4_profiles order by profile_id')
+        .prepare(
+          'select profile_id,active_days,title,badge from kr36_v4_profiles order by profile_id',
+        )
         .all(),
     ),
     stored,

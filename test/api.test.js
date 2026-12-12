@@ -42,7 +42,9 @@ test('math, thresholds, ranges, rejection, Moscow midnight', () => {
 test('50 copies, changed payload, distinct parallel actions, persisted receipt', async () => {
   const db = fixture(),
     id = crypto.randomUUID();
-  const results = await Promise.all(Array.from({ length: 50 }, () => act(db, 'capsule', null, t, id)));
+  const results = await Promise.all(
+    Array.from({ length: 50 }, () => act(db, 'capsule', null, t, id)),
+  );
   assert.equal(new Set(results.map(JSON.stringify)).size, 1);
   assert.equal((await wallet(db, '1')).rev, 1);
   await assert.rejects(act(db, 'experiment', null, t, id), /CONFLICT/);
@@ -110,7 +112,7 @@ test('RBAC, publish and rollback, events, safe, freeze', async () => {
   await run('publish', { config: defaults });
   await run('rollback', { v: 2 });
   for (let i = 1; i < 10; i++) await apply(db, String(i), crypto.randomUUID(), 'chat', null, t);
-  await run('schedule', { kind: 0, start: t }, '8');
+  await run('schedule', { kind: 0, start: t }, '99');
   const e = await currentEvent(db, t);
   assert.equal(e.goal, 4);
   await act(db, 'contribute', { id: e.id });
@@ -148,7 +150,8 @@ test('origin, payload, user isolation, service auth, replay and fallback', async
     .prepare('INSERT INTO v7_sessions VALUES(?,?,?,?,?)')
     .run(await hash('auth'), '1', 'viewer1', t + 60, '');
   assert.equal(
-    (await call('/v7/action', site, { kind: 'pet', uid: '99', id: crypto.randomUUID() }, 'auth')).status,
+    (await call('/v7/action', site, { kind: 'pet', uid: '99', id: crypto.randomUUID() }, 'auth'))
+      .status,
     400,
   );
   e.KR36_BOT_TOKEN = crypto.randomUUID().repeat(2);
@@ -162,6 +165,6 @@ test('origin, payload, user isolation, service auth, replay and fallback', async
     login: 'viewer1',
     command: '!профиль',
   };
-  assert.match((await chat(e, cmd, t, c)).reply, /500 XP/);
+  assert.match((await chat(e, cmd, t, c)).reply, /Ур\./);
   assert.deepEqual(await chat(e, cmd, t, c), {});
 });

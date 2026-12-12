@@ -9,3 +9,7 @@ test-results/
 *.bak
 *.log
 KRIPTON_LAB_V7_RELEASE/
+KRIPTON_LAB_FINAL_OVERHAUL.md
+FINAL_REPORT.md
+MANUAL_STEPS.md
+dist/

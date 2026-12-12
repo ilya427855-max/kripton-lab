@@ -12,7 +12,7 @@ using Newtonsoft.Json.Linq;
 public class CPHInline
 {
     private const string Endpoint = "https://kripton-lab-admin.ilya427855.workers.dev/v7/bot";
-    private const string Release = "7.0.0";
+    private const string Release = "7.1.0";
     private Timer timer;
     private static readonly object Gate = new object();
     private static readonly Dictionary<string, long> Activity = new Dictionary<string, long>();
@@ -60,6 +60,19 @@ public class CPHInline
         string value;
         return CPH.TryGetArg<string>(name, out value) ? value ?? "" : "";
     }
+
+    // Record only a short-lived fingerprint of the exact outgoing reply.
+    private void Remember(string reply)
+    {
+        try {
+            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KriptonLab","stream");
+            Directory.CreateDirectory(dir);
+            using(var alg=SHA256.Create()){
+                var sum=BitConverter.ToString(alg.ComputeHash(Encoding.UTF8.GetBytes(reply.Trim().Normalize(NormalizationForm.FormKC)))).Replace("-","").ToLowerInvariant();
+                lock(Gate) File.WriteAllText(Path.Combine(dir,"echo-"+(Seconds()%24)+".txt"),Seconds()+" "+sum, new UTF8Encoding(false));
+            }
+        } catch {CPH.LogWarn("KR36 echo tracking unavailable");}
+    }
     public bool Execute()
     {
         try {
@@ -69,6 +82,7 @@ public class CPHInline
                 case "TwitchSub": case "TwitchReSub": type="sub"; break;
                 case "TwitchGiftSub": type="gift"; break;
                 case "TwitchRaid": type="raid"; break;
+                case "TwitchCheer": type="bits"; break;
                 case "TwitchRewardRedemption": type="redeem"; break;
             }
             if (type=="stop") { Post(new JObject { {"type","stop"} }); return true; }
@@ -76,11 +90,11 @@ public class CPHInline
             if (id.Length==0) id=Arg("eventId");
             if (id.Length==0) id=Arg("messageId");
             if (!Regex.IsMatch(id, "^[A-Za-z0-9_-]{8,96}$")) return false;
-            if (Regex.IsMatch(type, "^(raid|gift|sub|redeem|follow)$")) {
+            if (Regex.IsMatch(type, "^(raid|gift|sub|redeem|follow|bits)$")) {
                 Post(new JObject { {"type",type},{"event",id} });return true;
             }
             string uid=Arg("userId"), login=Arg("userName").ToLowerInvariant();
-            string msg=Arg("message").Trim();
+            string msg=Arg("message").Trim().Normalize(NormalizationForm.FormKC);
             if (uid=="" || login=="") return false;
             if (login=="kriptonilya36") {
                 if (!msg.StartsWith("!")) return true;
@@ -110,7 +124,7 @@ public class CPHInline
             if (response!=null && response["reply"]!=null && b["type"].ToString()=="command") {
                 if (Arg("kr36LocalCheck")=="1") {
                     CPH.LogInfo("KR36 local "+id+" "+b["command"]+" reply length "+response["reply"].ToString().Length);
-                } else CPH.SendMessage(response["reply"].ToString(),true,true);
+                } else { string reply=response["reply"].ToString(); Remember(reply); CPH.SendMessage(reply,true,true); }
             }
             return true;
         } catch { CPH.LogWarn("KR36 event unavailable");return false; }

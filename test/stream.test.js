@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Cat } from '../source/cat.js';
+import { Cat } from '../source/companion.js';
 import { fixture } from './db.js';
 import { apply, config, one, wallet, reconcile } from '../admin/economy.js';
 import { chat, beat, relay } from '../admin/stream.js';
@@ -24,7 +24,13 @@ test('privacy, bot loop, HUD, bounded rate and delivery', async () => {
   const db = fixture(),
     env = { DB: db, TWITCH_OWNER_ID: '99', TWITCH_BOT_ID: '88' };
   const c = await config(db),
-    b = { uid: '1', login: 'viewer1', type: 'command', command: '!баланс', event: crypto.randomUUID() };
+    b = {
+      uid: '1',
+      login: 'viewer1',
+      type: 'command',
+      command: '!баланс',
+      event: crypto.randomUUID(),
+    };
   await beat(db, 'bot', t);
   await beat(db, 'obs', t);
   assert.deepEqual(await chat(env, { ...b, uid: '88', event: crypto.randomUUID() }, t, c), {});

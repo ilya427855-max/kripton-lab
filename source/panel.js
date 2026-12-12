@@ -57,6 +57,16 @@ export function panel(parent, api) {
         frozen,
       content,
     );
+    add(
+      'p',
+      'Streamer.bot · ' +
+        (x.botRelease || 'нет связи') +
+        ' · Развёртывание ' +
+        (x.deployment || 'неизвестно') +
+        ' · ' +
+        (x.build || ''),
+      content,
+    );
     button('Обновить', refresh);
     if (x.role !== 'reader') {
       for (const [op, text] of Object.entries({

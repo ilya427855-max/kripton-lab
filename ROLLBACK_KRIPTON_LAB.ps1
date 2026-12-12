@@ -1,5 +1,5 @@
 ﻿[CmdletBinding(SupportsShouldProcess=$true)]
-param([string]$Baseline='857d098aaa5597cc0037acad8a19212d1ef5ab8b')
+param([string]$Baseline='554498a72bffe5caea29fc5fecf9d650ae6f1791')
 . "$PSScriptRoot/tools/local.ps1"
 if($Baseline -notmatch '^[a-f0-9]{40}$'){throw 'Expected full baseline SHA'}
 Invoke-LabStep {git cat-file -e "$Baseline^{commit}"}

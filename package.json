@@ -1,6 +1,6 @@
 {
   "name": "kripton-lab",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,11 +9,16 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "build": "wrangler deploy --dry-run --config admin/wrangler.toml",
-    "e2e": "node test/browser.js"
+    "e2e": "node test/browser.js",
+    "lint": "eslint admin stream test tools source/station.js source/climate.js source/companion.js source/panel.js",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
     "playwright": "1.66.0",
     "prettier": "3.10.2",
+    "typescript": "^5.9.3",
     "wrangler": "4.173.1"
   }
 }

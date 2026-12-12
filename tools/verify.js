@@ -10,16 +10,25 @@ assert.equal(
   read('source/index.html').replace(/((?:src|href)=")([\w-]+\.(?:js|css|svg))/g, '$1source/$2'),
 );
 assert(!/ on\w+="|unsafe-inline|unsafe-eval/.test(index));
-for (const [, f] of index.matchAll(/(?:src|href)="(source\/[\w.-]+)/g)) assert(statSync(f).isFile());
+for (const [, f] of index.matchAll(/(?:src|href)="(source\/[\w.-]+)/g))
+  assert(statSync(f).isFile());
+for (const key of ['companion.png', 'chime.wav', 'purr.wav', 'rustle.wav', 'tap.wav', 'glass.wav'])
+  assert(statSync('source/' + key).size > 600);
+for (const url of ['admin', 'stream', 'docs', 'test', 'tools', 'branding'])
+  assert(read('_config.yml').includes('  - ' + url + '\n'));
 for (const dir of ['admin', 'test', 'source', 'tools', 'stream']) {
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.js'))) {
     const r = spawnSync(process.execPath, ['--check', dir + '/' + file], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   }
 }
-for (const f of execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
-  encoding: 'utf8',
-})
+for (const f of execFileSync(
+  'git',
+  ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+  {
+    encoding: 'utf8',
+  },
+)
   .split('\0')
   .filter(Boolean)) {
   assert(!/\.sqlite|\.db$|\.dev\.vars|actions\.json|\.env$|d1\.sql$/.test(f), f);

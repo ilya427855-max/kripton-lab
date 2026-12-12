@@ -11,6 +11,9 @@ const now = Math.floor(Date.now() / 1000);
 db.db
   .prepare("INSERT INTO v7_sessions VALUES(?,'1','viewer1',?,'')")
   .run(await hash('local-session'), now + 600);
+assert.equal(db.db.prepare('SELECT result FROM kr36_visits WHERE uid=1').get().result, 'existing');
+// Simulate a post-migration signup only in the isolated in-memory fixture.
+db.db.exec('DELETE FROM kr36_visits WHERE uid=1');
 const browser = await chromium.launch(process.platform === 'win32' ? { channel: 'msedge' } : {});
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 900 } });
@@ -38,7 +41,8 @@ try {
       if (u.pathname === '/auth/login')
         return r.fulfill({
           contentType: 'text/html',
-          body: "<script>opener.postMessage({kr36:'local-session'},'" + site + "');close()</script>",
+          body:
+            "<script>opener.postMessage({kr36:'local-session'},'" + site + "');close()</script>",
         });
       const result = await api(
         new Request(u, { method: req.method(), headers: req.headers(), body: req.postData() }),
@@ -54,14 +58,12 @@ try {
     }
     await r.abort();
   });
-  await p
-    .context()
-    .route(origin + '/auth/login**', (r) =>
-      r.fulfill({
-        contentType: 'text/html',
-        body: "<script>opener.postMessage({kr36:'local-session'},'" + site + "');close()</script>",
-      }),
-    );
+  await p.context().route(origin + '/auth/login**', (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: "<script>opener.postMessage({kr36:'local-session'},'" + site + "');close()</script>",
+    }),
+  );
   await p.goto(site + '/kripton-lab/');
   await p.waitForSelector('#companion h3');
   for (const width of [1920, 1366, 390, 360, 320]) {
@@ -81,24 +83,85 @@ try {
   await p.locator('#weather').focus();
   await p.keyboard.press('Space');
   await p.locator('#oauth').click();
-  await p.waitForSelector('#account h3:has-text("viewer1")');
-  await p.locator('#capsule-btn').click();
-  await p.locator('#odds button').first().click();
+
+  p.on('dialog', (d) => d.accept());
+  await p.waitForSelector('#tour[open]');
+  await p.screenshot({ path: 'test-results/intro.png' });
+  await p.getByText('Пропустить', { exact: true }).click();
+  await p.waitForSelector('#tour', { state: 'hidden' });
+  for (const width of [1366, 390, 320, 360]) {
+    await p.setViewportSize({ width, height: 900 });
+    for (const route of [
+      'profile',
+      'achievements',
+      'collection',
+      'quests',
+      'history',
+      'help',
+      'settings7',
+      'shop',
+      'events',
+      'lab',
+      'cat',
+      'capsule',
+      'experiment',
+      'craft',
+    ]) {
+      await p.evaluate((k) => (location.hash = k), route);
+      await p.waitForFunction(
+        (k) => location.hash === '#' + k && !document.querySelector('#page').hidden,
+        route,
+      );
+      await p.waitForTimeout(75);
+      assert.equal(
+        await p.evaluate(() => document.documentElement.scrollWidth),
+        width,
+        route + ' ' + width,
+      );
+      assert(
+        !/LAB V[1-7]|D1|Worker|legacy|migration|RTP|V4.8/i.test(
+          await p.locator('body').innerText(),
+        ),
+        route,
+      );
+      if ([1366, 390].includes(width))
+        await p.screenshot({ path: 'test-results/' + route + '-' + width + '.png' });
+      if (route === 'achievements') {
+        await p.fill('[type=search]', '730');
+        assert.equal(await p.locator('.shelf article').count(), 1);
+      }
+      if (route === 'settings7' && width === 1366) {
+        await p.locator('#page details summary').click();
+        await p.waitForSelector('#page details h3');
+      }
+    }
+  }
+  await p.goBack();
+  await p.waitForURL('**/#experiment');
+  await p.goForward();
+  await p.waitForURL('**/#craft');
+  await p.goto(site + '/kripton-lab/#capsule');
+  await p.locator('#page .primary').first().click();
   await p.waitForFunction(() => document.querySelector('#notice7').textContent.includes('Остаток'));
-  await p.locator('#games summary').click();
+  await p.goto(site + '/kripton-lab/#cat');
   await p.locator('#companion button').first().click();
-  await p.waitForFunction(() => document.querySelector('#companion').textContent.includes('22 / 100'));
-  await p.locator('#sector').scrollIntoViewIfNeeded();
-  await p.screenshot({ path: 'test-results/profile.png' });
-  await p.locator('#games summary').click();
-  await p.locator('#games').scrollIntoViewIfNeeded();
-  await p.screenshot({ path: 'test-results/capsule.png' });
-  await p.locator('#games summary').click();
-  await p.locator('#settings7 summary').first().click();
-  await p.locator('#settings-body summary').click();
-  await p.waitForSelector('#settings-body h3');
+  await p.waitForFunction(() =>
+    document.querySelector('#companion').textContent.includes('22 / 100'),
+  );
+  await p.reload();
+  await p.waitForSelector('#companion h3');
+  await p.locator('#oauth').click();
+  await p.waitForSelector('#oauth:has-text("Выйти")');
+  assert.equal(await p.locator('#tour[open]').count(), 0);
+  await p.goto(site + '/kripton-lab/#settings7');
+  await p.locator('#page button:has-text("Как это работает")').click();
+  for (let i = 0; i < 3; i++) await p.locator('#tour .primary').click();
+  await p.locator('#tour .primary').click();
+  await p.context().setOffline(true);
+  await p.locator('#weather').click();
+  assert.equal(await p.locator('#flakes').evaluate((x) => x.width), 0);
   assert.deepEqual(errors, []);
-  console.log('local login, capsule, pet, admin, CSP OK');
+  console.log('local login, routes, intro, capsule, pet, owner, keyboard, offline, CSP OK');
 } finally {
   await browser.close();
 }

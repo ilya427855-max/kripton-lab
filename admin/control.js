@@ -15,13 +15,9 @@ import {
 } from './economy.js';
 import { settle } from './stream.js';
 export function role(env, uid) {
-  return uid === env.TWITCH_OWNER_ID
+  return typeof uid === 'string' && /^[1-9]\d{0,24}$/.test(uid) && uid === env.TWITCH_OWNER_ID
     ? 'owner'
-    : env.OPERATORS?.split(',').includes(uid)
-      ? 'operator'
-      : env.READERS?.split(',').includes(uid)
-        ? 'reader'
-        : null;
+    : null;
 }
 export async function report(db, t) {
   const drift = await reconcile(db);
@@ -45,7 +41,7 @@ export async function report(db, t) {
 export async function control(env, actor, b, t) {
   const db = env.DB,
     r = role(env, actor);
-  check(r, 'ROLE', 403);
+  check(r === 'owner', 'ROLE', 403);
   const c = await config(db),
     op = b.op,
     s = (q, ...a) => sql(db, q, ...a);
@@ -56,6 +52,8 @@ export async function control(env, actor, b, t) {
     );
     return {
       ...(await report(db, t)),
+      deployment: env.DEPLOYMENT?.id,
+      build: env.DEPLOYMENT?.tag || env.BUILD_SHA,
       role: r,
       versions: await rows(db, 'SELECT v,at FROM v7_config ORDER BY v DESC LIMIT 50'),
       draft: JSON.parse((await one(db, 'SELECT draft FROM v7_control')).draft),
@@ -215,7 +213,14 @@ export async function control(env, actor, b, t) {
     detail = JSON.stringify([w.pid, b.banned, b.reason]);
   } else if (op === 'preview') {
     const e = c.effects.find((x) => x.id === b.effect);
-    check(e?.enabled && c.flags.overlay && (await health(db, t)).obs);
+    check(
+      !c.safe &&
+        !c.frozen &&
+        c.mode === 'normal' &&
+        e?.enabled &&
+        c.flags.overlay &&
+        (await health(db, t)).obs,
+    );
     detail = e.id;
     batch.push(
       guard(

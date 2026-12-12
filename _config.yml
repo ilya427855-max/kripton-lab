@@ -1,0 +1,22 @@
+exclude:
+  - admin
+  - stream
+  - branding
+  - docs
+  - tools
+  - test
+  - test-results
+  - node_modules
+  - "*.ps1"
+  - "*.cmd"
+  - "*.json"
+  - "*.md"
+  - source/sector.js
+  - source/app.js
+  - source/cat.js
+  - source/commands-data.js
+  - source/bindings.js
+  - source/winter.js
+  - source/experience.js
+  - source/features.js
+  - source/laboratory.js

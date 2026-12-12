@@ -1,17 +1,16 @@
 import { check, level, levels, ranks, badges, release } from './catalog.js';
 import { sql, one, rows, hash, apply, daily, wallet, health, currentEvent } from './economy.js';
 const aliases = {
-  version: 'версия',
   досье: 'профиль',
   допуск: 'уровень',
   lvl: 'уровень',
   лидеры: 'топ',
   exp: 'эксперимент',
   опыт: 'эксперимент',
-  сайт: 'помощь',
-  терминал: 'помощь',
-  web: 'помощь',
-  link: 'помощь',
+  сайт: 'сайт',
+  терминал: 'сайт',
+  web: 'сайт',
+  link: 'сайт',
   крафт: 'магазин',
   рынок: 'магазин',
   мята: 'магазин',
@@ -85,7 +84,7 @@ export async function top(db, c) {
     ? []
     : rows(
         db,
-        "SELECT p.twitch_login user,w.rep,w.life,json_array_length(data,'$.grants') achievements FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE json_extract(data,'$.settings.public')=1 AND w.banned=0 ORDER BY rep DESC,achievements DESC LIMIT 10",
+        "SELECT p.twitch_login user,w.rep,CASE WHEN json_extract(data,'$.settings.achievements')=1 THEN coalesce(json_array_length(data,'$.grants'),0)+coalesce(json_array_length(data,'$.legacy'),0) END achievements FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE json_extract(data,'$.settings.public')=1 AND w.banned=0 ORDER BY rep DESC,achievements DESC LIMIT 10",
       );
 }
 export async function chat(env, b, t, c, register) {
@@ -108,7 +107,7 @@ export async function chat(env, b, t, c, register) {
   }
   check(
     /^[\w-]{8,96}$/.test(b.event) &&
-      ['chat', 'command', 'follow', 'raid', 'gift', 'sub', 'redeem'].includes(b.type),
+      ['chat', 'command', 'follow', 'raid', 'gift', 'sub', 'redeem', 'bits'].includes(b.type),
   );
   const id = 'tw:' + b.event;
   if (
@@ -116,7 +115,8 @@ export async function chat(env, b, t, c, register) {
   )
     return {};
   if (!['chat', 'command'].includes(b.type)) {
-    await beat(db, 'reaction', t, b.type);
+    await sql(db, "DELETE FROM v7_heartbeat WHERE name LIKE 'alert:%' AND at<?", t - 15).run();
+    await sql(db, 'INSERT INTO v7_heartbeat VALUES(?,?,?)', 'alert:' + b.event, t, b.type).run();
     return {};
   }
   check(
@@ -133,82 +133,63 @@ export async function chat(env, b, t, c, register) {
     if (b.qualified === true && c.flags.chat) await apply(db, uid, id, 'chat', null, t);
     return {};
   }
-  const raw = String(b.command).toLowerCase();
+  const raw = String(b.command).normalize('NFKC').toLowerCase();
   if (!/^![a-zа-яё0-9]{1,24}$/u.test(raw)) return {};
   const k = aliases[raw.slice(1)] || raw.slice(1);
   if (
-    !'версия помощь профиль уровень баланс достижения кот задания событие вклад коллекция топ магазин статус эксперимент регистрация ласка капсула'
+    !'сайт помощь профиль уровень баланс достижения кот задания событие вклад коллекция топ магазин статус эксперимент регистрация ласка капсула'
       .split(' ')
       .includes(k)
   )
     return {};
   await limit(db, 'command:' + uid, t, 1, 10);
   await limit(db, 'global', t, 1, 2);
-  const reply = (text) => ({ reply: ('@' + b.login + ' · ' + text).slice(0, 300) });
-  if (k === 'версия') {
-    const bot = await one(db, "SELECT detail FROM v7_heartbeat WHERE name='bot' AND at>?", t - 45);
-    const schema = await one(db, 'SELECT max(version) v FROM kr36_schema');
-    const text =
-      'Бот ' +
-      (bot?.detail || 'нет связи') +
-      ' · API ' +
-      release +
-      ' · D1 v' +
-      schema.v +
-      ' · правила №' +
-      c.v;
-    if (
-      uid === env.TWITCH_OWNER_ID &&
-      c.flags.overlay &&
-      c.overlay.hud &&
-      (await health(db, t)).obs
-    )
-      await queueCard(db, uid, k, t, { name: b.login, title: k, text, progress: 1, avatar: null });
-    return reply(text);
-  }
-  if (k === 'помощь')
+  const reply = (text) => ({
+    reply: ('@' + b.login + ' · ' + text)
+      .replace(/[\r\n]+/g, ' ')
+      .slice(0, text.includes('https://') ? 220 : 140),
+  });
+  if (['сайт', 'регистрация'].includes(k)) return reply('Лаборатория · ' + site);
+  if (k === 'помощь') return reply('!сайт · !профиль · Все команды ' + site + '#help');
+  if (k === 'статус')
     return reply(
-      'LAB ' +
-        release +
-        ' · !профиль !уровень !баланс !достижения !кот !погладить !задания !коллекция !событие !вклад !эксперимент !капсула !топ !магазин !регистрация !статус !версия · ' +
-        site,
+      c.mode === 'normal' && !c.safe && !c.frozen
+        ? 'Лаборатория открыта'
+        : 'Доступен только просмотр',
     );
   if (k === 'капсула')
     return reply(
-      (c.flags.capsule && !c.safe && !c.frozen && c.mode === 'normal'
-        ? 'Капсула · ' +
-          c.capsule.cost_xp +
-          ' XP · до ' +
-          c.capsule.daily_cap +
-          ' в сутки. Шансы и открытие на сайте '
-        : 'Капсула сейчас недоступна · ') +
-        site +
-        '#capsule-section',
+      c.flags.capsule && c.mode === 'normal' && !c.safe && !c.frozen
+        ? 'Капсула · ' + c.capsule.cost_xp + ' XP · ' + site + '#capsule'
+        : 'Капсула временно недоступна',
     );
-  if (k === 'магазин') return reply('Эффекты эфира · ' + site + '#sector');
-  if (k === 'статус')
+  if (k === 'магазин') return reply('Эффекты эфира · ' + site + '#shop');
+  if (k === 'топ') {
+    const a = await top(db, c);
     return reply(
-      'KRIPTON LAB ' + release + ' · ' + c.mode + (c.safe || c.frozen ? ' · защита' : ''),
+      a.length
+        ? 'Топ · ' +
+            a
+              .slice(0, 3)
+              .map((x) => x.user)
+              .join(' · ')
+        : 'В рейтинге пока нет участников',
     );
+  }
   if (k === 'кот' || k === 'ласка') await beat(db, 'reaction', t, k === 'кот' ? 'stretch' : 'pet');
-  if (k === 'ласка' && uid === env.TWITCH_OWNER_ID)
-    return reply('KR-36 мурчит · ведущему XP не начисляется');
-  if (k === 'топ')
-    return reply(
-      (await top(db, c))
-        .slice(0, 3)
-        .map((x) => x.user + ' ' + x.rep)
-        .join(' · ') || 'Пока нет публичных профилей',
-    );
-  const e = await currentEvent(db, t);
+  if (k === 'ласка' && uid === env.TWITCH_OWNER_ID) return reply('Кот мурчит');
+  const e = ['событие', 'вклад'].includes(k) ? await currentEvent(db, t) : null;
   if (k === 'событие')
     return reply(
-      e?.state === 'active' ? e.name + ' ' + e.score + '/' + e.goal : 'Сейчас нет активной задачи',
+      e?.state === 'active'
+        ? e.name + ' · ' + e.score + '/' + e.goal
+        : 'Сейчас нет активного события',
     );
-  if (k === 'регистрация') await register(uid, b.login);
   const w = await wallet(db, uid);
-  if (!w) return reply('Войди через Twitch или подтверди привязку у владельца · ' + site);
-  if (k === 'регистрация') return reply('Пропуск активен');
+  if (!w)
+    return reply(k === 'кот' ? 'Кот потягивается' : 'Войди через Twitch · ' + site + '#profile');
+  const d = daily(w, c, t),
+    a = d.settings;
   if (['эксперимент', 'вклад', 'ласка'].includes(k)) {
     try {
       const r = await apply(
@@ -219,92 +200,81 @@ export async function chat(env, b, t, c, register) {
         k === 'вклад' ? { id: e?.id, choice: b.choice || '' } : null,
         t,
       );
-      if (k === 'эксперимент') {
-        await beat(db, 'reaction', t, 'experiment');
-        return {
-          reply:
-            '🧪 @' +
-            b.login +
-            ' | ' +
-            r.label +
-            ' | ' +
-            (r.net >= 0 ? '+' : '') +
-            r.net +
-            ' XP' +
-            (daily(w, c, t).settings.hud ? ' | Баланс: ' + r.xp + ' XP' : ''),
-        };
-      }
-      return reply('Зачтено · +' + r.net + ' XP');
+      if (k === 'эксперимент') await beat(db, 'reaction', t, r.net >= 0 ? 'experiment' : 'unhappy');
+      return reply((r.label || 'Зачтено') + ' · ' + (r.net >= 0 ? '+' : '') + r.net + ' XP');
     } catch (err) {
-      const reason = {
-        OPT_IN: 'Сначала изучи шансы и разреши участие в профиле · ' + site + '#settings7',
-        BALANCE: 'Для эксперимента нужно минимум ' + c.experiment.min_balance_xp + ' XP',
-        COOLDOWN: 'Достигнут лимит или ещё идёт перезарядка',
-        INACTIVE: 'Сейчас нет активного события',
-        CONTRIBUTED: 'Вклад уже учтён',
-        ANSWER: 'Проверь ответ для события',
-        DISABLED: 'Действие отключено в настройках сектора',
-        READ_ONLY: 'Доступен только просмотр',
-        DRIFT: 'Операции приостановлены до сверки балансов',
-      }[err.code];
-      if (!reason) throw err;
-      return reply(reason);
+      return reply(
+        {
+          OPT_IN: 'Разреши участие в профиле',
+          BALANCE: 'Недостаточно XP',
+          COOLDOWN: 'Лимит исчерпан или ещё идёт перезарядка',
+          INACTIVE: 'Сейчас нет активного события',
+          CONTRIBUTED: 'Вклад уже учтён',
+          ANSWER: 'Проверь ответ',
+        }[err.code] || 'Сейчас недоступно. Попробуй позже.',
+      );
     }
   }
-  const d = daily(w, c, t),
-    lv = level(w.life),
+  const lv = level(w.life),
     rank = ranks[Math.min(19, lv - 1)],
-    balance = w.xp + ' XP · ' + w.kr + ' Kr-36';
+    count = d.grants.length + (d.legacy?.length || 0);
+  const active = c.quests.filter((_, i) => !(i < 4 ? d.day : d.week).quests.includes(i));
   const cards = {
-    профиль: rank + ' · ур. ' + lv + ' · ' + balance,
-    уровень: rank + ' · ' + lv + ' · ' + w.life + ' / ' + (levels[lv] || 'MAX'),
-    баланс: balance,
-    достижения:
-      d.grants.length +
-      ' / ' +
-      badges.length +
-      ' · архив ' +
-      (d.legacy?.length || 0) +
-      (d.grants.length ? ' · ' + d.grants.slice(-3).join(', ') : ''),
-    кот: 'Доверие ' + d.trust + ' / 100 · ' + (d.trust >= 60 ? 'Дружелюбен' : 'Любопытен'),
-    задания:
-      c.quests
-        .slice(0, 4)
-        .filter((_, i) => !d.day.quests.includes(i))
-        .slice(0, 3)
-        .join(' · ') || 'Смена завершена',
-    коллекция:
-      Object.keys(d.inventory).length + '/30 · ' + (c.catalog[d.lastItem]?.name || 'Пока пусто'),
+    профиль: ['level', 'Ур. ' + lv + ' · ' + rank, 'Мой профиль'],
+    уровень: [
+      'level',
+      'Уровень ' +
+        lv +
+        (lv === 100
+          ? ' · Максимальный уровень'
+          : ' · До следующего ' + (levels[lv] - w.life) + ' XP'),
+      'Уровень',
+    ],
+    баланс: ['balance', w.xp + ' XP · ' + w.kr + ' Kr-36', 'Баланс'],
+    достижения: [
+      'achievements',
+      'Открыто достижений · ' + count,
+      'Достижения',
+      d.grants.slice(-2).join(', '),
+    ],
+    коллекция: [
+      'collection',
+      'Собрано предметов · ' + Object.values(d.inventory).filter((x) => x > 0).length,
+      'Коллекция',
+      c.catalog[d.lastItem]?.name,
+    ],
+    задания: [
+      'stats',
+      'Активных заданий · ' + active.length,
+      'Задания',
+      active.slice(0, 2).join(' · '),
+    ],
+    кот: ['stats', 'Кот потягивается', 'Кот', 'Доверие ' + d.trust + ' / 100'],
   };
-  if (!d.settings.hud || w.banned) {
-    const hints = {
-      профиль: 'Профиль V7 · ранг по суммарному XP, смены и специализация',
-      уровень: 'Уровень растёт с суммарным XP и сохраняется при тратах',
-      баланс: 'Остатки ресурсов доступны в личном профиле',
-      достижения: badges.length + ' достижений V7 · прежние награды в архиве профиля',
-      кот: 'Кот KR-36 · !погладить для заботы, образцы за активность в чате',
-      задания: 'Задания смены · ' + c.quests.slice(0, 4).join(' · '),
-      коллекция: c.catalog.length + ' предметов · задания, синтез и события',
-    };
-    return reply(hints[k] + ' · Личные данные скрыты. Настройки показа ' + site + '#settings7');
+  const [scope, text, label, extra] = cards[k];
+  if (!a[scope] || w.banned)
+    return reply(
+      k === 'кот'
+        ? text
+        : k === 'профиль'
+          ? 'Мой профиль · ' + site + '#profile'
+          : label + ' — в профиле',
+    );
+  if (a.hud && c.flags.overlay && c.overlay.hud && !c.overlay.pause && (await health(db, t)).obs) {
+    const card = { name: b.login, title: k, text: text + (extra ? ' · ' + extra : '') };
+    if (scope === 'level') {
+      const pic = await one(
+        db,
+        'SELECT avatar FROM v7_sessions WHERE uid=? AND expires>? ORDER BY expires DESC LIMIT 1',
+        uid,
+        t,
+      );
+      if (pic?.avatar?.startsWith('https://static-cdn.jtvnw.net/')) card.avatar = pic.avatar;
+      card.progress = lv === 100 ? 1 : (w.life - levels[lv - 1]) / (levels[lv] - levels[lv - 1]);
+    }
+    await queueCard(db, uid, k, t, card);
   }
-  const text = cards[k];
-  if (!c.flags.overlay || !c.overlay.hud || !(await health(db, t)).obs) return reply(text);
-  const picture = await one(
-    db,
-    'SELECT avatar FROM v7_sessions WHERE uid=? AND expires>? ORDER BY expires DESC LIMIT 1',
-    uid,
-    t,
-  );
-  const card = {
-    avatar: picture?.avatar?.startsWith('https://static-cdn.jtvnw.net/') ? picture.avatar : null,
-    name: b.login,
-    title: k,
-    text,
-    progress: lv === 100 ? 1 : (w.life - levels[lv - 1]) / (levels[lv] - levels[lv - 1]),
-  };
-  const result = await queueCard(db, uid, k, t, card);
-  return reply(text + (result.meta.changes ? ' · карточка в очереди' : ''));
+  return reply(text);
 }
 function queueCard(db, uid, k, t, card) {
   return sql(
@@ -350,7 +320,8 @@ export async function relay(db, b, t, c) {
   else await sql(db, "DELETE FROM v7_heartbeat WHERE name='obs'").run();
   await settle(db, t);
   const state = { stop: c.stop, settings: c.overlay, version: 7 };
-  if (!b.online || !c.flags.overlay || c.overlay.pause) return { ...state, clear: true };
+  if (!b.online || !c.flags.overlay || c.overlay.pause || c.safe || c.frozen || c.mode !== 'normal')
+    return { ...state, clear: true };
   const hud = c.overlay.hud
     ? await rows(
         db,
@@ -370,5 +341,10 @@ export async function relay(db, b, t, c) {
     t + 15,
     t,
   );
-  return { ...state, hud, reaction, effect };
+  const alerts = await rows(
+    db,
+    "SELECT substr(name,7) id,at,detail kind FROM v7_heartbeat WHERE name LIKE 'alert:%' AND at>? ORDER BY at DESC LIMIT 8",
+    t - 12,
+  );
+  return { ...state, hud, reaction, effect, alerts };
 }

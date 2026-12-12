@@ -1,3 +1,4 @@
+import { level } from './catalog.js';
 import { api, site, register, scheduled } from './v7.js';
 import { sql, one } from './economy.js';
 import { limit } from './stream.js';
@@ -396,10 +397,10 @@ async function publicV4(req, env, u) {
       if (!loginPattern.test(login || '')) return send(null, 400);
       const r = await one(
         db,
-        "SELECT p.twitch_login user,w.life xp,w.rep,json_extract(w.data,'$.days') days FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_login=? AND json_extract(w.data,'$.settings.public')=1 AND w.banned=0",
+        "SELECT p.twitch_login user,w.life FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE p.twitch_login=? AND coalesce(json_extract(data,'$.settings.level'),json_extract(data,'$.settings.public'))=1 AND w.banned=0",
         login,
       );
-      return send(r ? { ...r, source: 'd1', version: '7-public' } : null);
+      return send(r ? { user: r.user, level: level(r.life) } : null);
     }
     if (path === '/public/v4/leaderboard')
       return send({
@@ -443,6 +444,15 @@ async function handle(req, env) {
     return json({ error: 'V7_ONLY' }, 409);
   if (p.startsWith('/bot/v4/')) return botV4(req, env, u, { json, readBody });
   if (p.startsWith('/public/v4/')) return publicV4(req, env, u);
+  if (m === 'GET' && ['/', '/admin.css', '/admin.js'].includes(p) && !(await session(req, env))) {
+    return p === '/'
+      ? response(
+          '<!doctype html><html lang="ru"><meta charset="utf-8"><title>KRIPTON LAB</title><a href="/auth/login">Войти через Twitch</a></html>',
+          'text/html; charset=utf-8',
+          401,
+        )
+      : json({ error: 'AUTH' }, 401);
+  }
   if (m === 'GET' && p === '/') return response(HTML, 'text/html; charset=utf-8');
   if (m === 'GET' && p === '/admin.css') return response(CSS, 'text/css; charset=utf-8');
   if (m === 'GET' && p === '/admin.js') return response(CLIENT, 'text/javascript; charset=utf-8');

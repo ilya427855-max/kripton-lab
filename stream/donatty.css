@@ -1,0 +1,45 @@
+/* OBS-only presentation. The provider owns event timing, amounts, currencies, audio and moderation. */
+html,
+body {
+  background: transparent !important;
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  font-family: 'Segoe UI', sans-serif;
+}
+img:not([width]),
+video {
+  object-fit: contain;
+  max-width: 39vw;
+  max-height: 48vh;
+}
+body :is([class*='message' i], [class*='description' i], [class*='text' i]) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  max-width: 85vw;
+  box-sizing: border-box;
+  text-shadow: 0 2px 5px #061d27;
+}
+body :is([class*='message' i], [class*='description' i]):not(:empty) {
+  background: linear-gradient(120deg, #0e2639f2, #122636ed);
+  border: 2px solid #82e7dc;
+  border-radius: 24px;
+  box-shadow: 0 6px 15px #071d2340;
+  color: #eafcff;
+  padding: 12px 24px;
+  line-height: 1.32;
+  max-height: 22vh;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body img {
+    animation: kr-arrival 0.24s ease-out;
+  }
+  @keyframes kr-arrival {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}

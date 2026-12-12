@@ -1,3 +1,4 @@
+import { subscribe } from './chat.js';
 import http from 'node:http';
 import { readFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,9 +33,11 @@ async function call(data) {
 }
 const ack = (ack, e) => call({ ack, id: e.id, lease: e.lease });
 const files = {
-  '/overlay.js': ['overlay.js', 'text/javascript'],
-  '/overlay.css': ['overlay.css', 'text/css'],
-  '/cat.js': ['../source/cat.js', 'text/javascript'],
+  '/cards.js': ['cards.js', 'text/javascript'],
+  '/overlay.js': ['presentation.js', 'text/javascript'],
+  '/overlay.css': ['presentation.css', 'text/css'],
+  '/companion.png': ['../source/companion.png', 'image/png'],
+  '/cat.js': ['../source/companion.js', 'text/javascript'],
   '/kr36.png': ['../source/kr36.png', 'image/png'],
 };
 function handler(req, res) {
@@ -66,7 +69,10 @@ function handler(req, res) {
       try {
         if (path === '/rendered') {
           const { kind, channel } = JSON.parse(body);
-          if (!clients.has(channel) || !['hud', 'reaction', 'audio', 'effect'].includes(kind))
+          if (
+            !clients.has(channel) ||
+            !['hud', 'reaction', 'audio', 'rig', 'chat', 'alert', 'effect'].includes(kind)
+          )
             return reject();
           rendered[kind] = now();
           return res.end('ok');
@@ -88,6 +94,8 @@ function handler(req, res) {
     return res.end(
       JSON.stringify({
         online: online(),
+        release: '7.1.0',
+        chat: chat.ready,
         audio: audio(),
         connected: now() - last < 20,
         channels: [...clients.keys()],
@@ -98,20 +106,35 @@ function handler(req, res) {
   if (path.startsWith('/events/')) {
     const k = path.slice(8);
     if (
-      !channels.includes(k) ||
+      (!channels.includes(k) && k !== 'chat') ||
       clients.has(k) ||
-      (k === 'all' ? clients.size > 0 : clients.has('all'))
+      (k !== 'chat' && (k === 'all' ? channels.some((v) => clients.has(v)) : clients.has('all')))
     )
       return reject();
     res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
     res.write(': connected\n\n');
     clients.set(k, res);
-    res.on('close', () => clients.delete(k));
+    res.on('close', () => {
+      if (clients.get(k) === res) {
+        clients.delete(k);
+        if (k !== 'chat') since = now();
+      }
+    });
     return;
   }
-  let entry = channels.includes(path.slice(1)) ? ['overlay.html', 'text/html'] : files[path];
+  let entry =
+    path === '/chat' || channels.includes(path.slice(1))
+      ? ['presentation.html', 'text/html']
+      : files[path];
   if (/^\/radio[012]\.wav$/.test(path)) entry = [join(local, path.slice(1)), 'audio/wav'];
-  if (!entry) return reject();
+
+  if (/^\/(tap|glass|purr|rustle|chime)\.wav$/.test(path))
+    entry = [new URL('../source' + path, import.meta.url), 'audio/wav'];
+  if (/^\/(follow|raid|sub|gift|bits)\.png$/.test(path))
+    entry = ['../branding/winter/alerts' + path, 'image/png'];
+  if (/^\/(ending|starting|brb)\.png$/.test(path))
+    entry = ['../branding/winter/obs' + path, 'image/png'];
+  if (!Array.isArray(entry)) return reject();
   try {
     const bytes = readFileSync(
       entry[1] === 'audio/wav' ? entry[0] : new URL(entry[0], import.meta.url),
@@ -123,13 +146,34 @@ function handler(req, res) {
     res.end();
   }
 }
+
+let settings = {},
+  enabled = false;
+const chat = subscribe(
+  (p) => {
+    if (p.owner && enabled) {
+      const dst = clients.get('all') || clients.get('cat');
+      if (dst && dst.writableLength < 65536)
+        dst.write('data: ' + JSON.stringify({ ownerLine: p.key }) + '\n\n');
+    }
+    const c = clients.get('chat');
+    if (c && enabled && settings.chatEnabled && c.writableLength < 65536)
+      c.write('data: ' + JSON.stringify({ chat: p }) + '\n\n');
+  },
+  () => settings,
+);
 const send = (x) => {
+  enabled = !x.clear;
+  settings = x.settings || {};
+
   for (const [k, r] of clients) {
-    const packet = { ...x };
+    const packet =
+      k === 'chat' ? { settings, clear: x.clear || !settings.chatEnabled, stop: x.stop } : { ...x };
+    if (k !== 'all' && k !== 'cat') delete packet.alerts;
     if (k !== 'all') {
       if (k !== 'hud') delete packet.hud;
       if (k !== 'cat') delete packet.reaction;
-      if (k === 'hud') delete packet.effect;
+      if (k === 'hud' || k === 'chat') delete packet.effect;
     }
     r.write('data: ' + JSON.stringify(packet) + '\n\n');
   }
@@ -139,6 +183,7 @@ http
   .listen(17336, '127.0.0.1', () => console.log('KR36 overlay on http://' + host));
 let wait = 5000;
 const recent = new Map();
+let since = now();
 for (;;) {
   try {
     if (clients.size) {
@@ -146,15 +191,17 @@ for (;;) {
       last = now();
       if (stop !== x.stop || x.clear) {
         running = null;
+        if (stop !== -1 || x.clear) since = last;
         stop = x.stop;
       }
       for (const [k, at] of recent) if (at < last - 120) recent.delete(k);
       const fresh = (y) => {
         const k = JSON.stringify(y);
-        if (recent.has(k)) return false;
+        if (y.at <= since || recent.has(k)) return false;
         recent.set(k, last);
         return true;
       };
+      if (x.alerts) x.alerts = x.alerts.filter(fresh);
       if (x.hud) x.hud = x.hud.filter(fresh);
       if (x.reaction && !fresh(x.reaction)) delete x.reaction;
       if (x.effect) {
@@ -174,6 +221,7 @@ for (;;) {
     }
     wait = 5000;
   } catch {
+    since = now();
     send({ clear: true });
     wait = Math.min(30000, wait * 2);
   }

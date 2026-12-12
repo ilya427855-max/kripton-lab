@@ -260,6 +260,7 @@ async function releasePanel() {
    const r=await call('status'),{v,stop,frozen,...config}=r.config;
    box.replaceChildren(title,note);
    note.textContent='API '+r.release+' · D1 v'+r.schema+' · правила №'+v+' · '+config.mode+' · бот '+(r.botRelease||'офлайн')+' · OBS '+(r.obs?'подключён':'офлайн')+' · расхождения '+r.drift;
+   note.textContent+=' · сборка '+(r.deployment||'локальная');
    button('Обновить статус V7',refresh);
    if(r.role!=='owner')return;
    if(v===1 && config.mode==='maintenance' && config.safe && !frozen && !r.drift && r.schema===7 && r.botRelease===r.release && r.obs && r.twitch.verified){

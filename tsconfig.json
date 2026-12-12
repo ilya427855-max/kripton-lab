@@ -1,0 +1,4 @@
+{
+ "compilerOptions":{"target":"ES2023","module":"NodeNext","moduleResolution":"NodeNext","allowJs":true,"checkJs":true,"noEmit":true,"skipLibCheck":true,"resolveJsonModule":true,"types":["node"]},
+ "include":["stream/chat.js","source/companion.js","source/climate.js","admin/catalog.js","tools/commission.js"]
+}

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding(SupportsShouldProcess=$true)]
-param([switch]$Backup,[switch]$Repair,[switch]$PrepareOBS,[switch]$StageBot,[switch]$StoreRelayKey)
+param([switch]$Install,[switch]$Backup,[switch]$Repair,[switch]$PrepareOBS,[switch]$StageBot,[switch]$StoreRelayKey)
 . "$PSScriptRoot/tools/local.ps1"
 Show-LabPrograms
 foreach($tool in @('node','npm.cmd','git','python')){Get-Command $tool | Select-Object -ExpandProperty Name}
@@ -11,6 +11,8 @@ if($Repair -or !(Test-Path node_modules/.bin/wrangler.cmd) -or !(Test-Path "$Lab
  (Get-FileHash package-lock.json).Hash | Set-Content "$Lab/private/lock.hash"
 }
 Invoke-LabStep {node tools/verify.js}
+Invoke-LabStep {npm.cmd run lint}
+Invoke-LabStep {npm.cmd run typecheck}
 Invoke-LabStep {npm.cmd test}
 Invoke-LabStep {node test/d1.js}
 Invoke-LabStep {npm.cmd run build}
@@ -36,7 +38,8 @@ if($Backup -or $PrepareOBS -or $StageBot){
  }
  $hashes=Get-ChildItem $dest -File -Recurse | Get-FileHash
  $hashes|Export-Csv "$dest/manifest.csv" -NoTypeInformation
- if($PrepareOBS -or $StageBot){Invoke-LabStep {node tools/stage.js $dest $PrepareOBS.IsPresent $StageBot.IsPresent}}
+ if($PrepareOBS -or $StageBot){Invoke-LabStep {node tools/commission.js stage $dest}}
  Write-Output "Protected snapshot $dest"
 }
-Write-Output 'Local checks passed. Production unchanged. Run CHECK_STREAM_READY.cmd for live checks.'
+if($Install){& "$Root/tools/switch.ps1" -Install}
+Write-Output 'Local checks passed. Run CHECK_STREAM_READY.cmd for live checks.'

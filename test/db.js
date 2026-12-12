@@ -20,7 +20,7 @@ INSERT INTO kr36_v4_balances VALUES(${i},500,10,0);`);
   c.flags.experiment = true;
   db.prepare("INSERT INTO v7_config VALUES(2,?,'test',1)").run(JSON.stringify(c));
   db.exec(
-    "UPDATE v7_control SET v=2;UPDATE v7_wallet SET data=json_set(data,'$.settings',json_object('risk',1,'hud',1,'specialty','Инженер'))",
+    "UPDATE v7_control SET v=2;UPDATE v7_wallet SET data=json_set(data,'$.settings',json_object('risk',1,'hud',1,'level',1,'specialty','Инженер'))",
   );
   return {
     db,
