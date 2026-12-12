@@ -1,5 +1,5 @@
 // Explicit registration and verified login refresh. Never auto-claim imported profiles.
-async function findTwitch(env,id,login){
+export async function findTwitch(env,id,login){
  const t=await fetch('https://id.twitch.tv/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,grant_type:'client_credentials'}),signal:AbortSignal.timeout(6000)});
  if(!t.ok)throw Error('twitch_token');
  const token=await t.json();if(typeof token.access_token!=='string'||!token.access_token)throw Error('twitch_token');

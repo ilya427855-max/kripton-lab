@@ -1,3 +1,6 @@
+import {api,site,register,scheduled} from './v7.js'
+import {sql,one} from './economy.js'
+import {limit} from './stream.js'
 import { identityV4 } from './identity-v4.js';
 import { botV4 } from './bot-v4.js';
 import HTML from './admin.html';
@@ -146,58 +149,45 @@ async function publicV4(req,env,u){
   if(path==='/public/v4/status'){
    const s=await db.prepare('SELECT mode FROM kr36_v4_state WHERE id=1').first();
    if(!s)return send({error:'Экономика не создана'},503);
-   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:false,bot_connected:false});
+   return send({version:'7-public',source:'d1',mode:JSON.parse((await one(db,'SELECT body FROM v7_control JOIN v7_config USING(v)')).body).mode});
   }
   if(path==='/public/v4/profile'){
-   const login=u.searchParams.get('login');
-   if(!loginPattern.test(login||''))return send({error:'Некорректный Twitch-ник'},400);
-   const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
-    b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
-    COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
-    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions
-    FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
-    JOIN kr36_v4_state s ON s.id=1
-    LEFT JOIN kr36_import_users i ON i.snapshot_id=s.snapshot_id AND i.source_key=p.source_key
-    WHERE (p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?) LIMIT 2`).bind(login,login).all()).results||[];
-   if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
-   if(!rows.length)return send(null);
-   const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:counter(r.catActions)});
+   const login=u.searchParams.get('login')
+   if(!loginPattern.test(login||''))return send(null,400)
+   const r=await one(db,"SELECT p.twitch_login user,w.life xp,w.rep,json_extract(w.data,'$.days') days FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_login=? AND json_extract(w.data,'$.settings.public')=1 AND w.banned=0",login)
+   return send(r?{...r,source:'d1',version:'7-public'}:null)
   }
-  if(path==='/public/v4/leaderboard'){
-   const result=await db.prepare(`WITH candidates AS (
-    SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END login,b.xp,b.isotopes,p.twitch_id
-    FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
-    WHERE p.identity_kind IN ('legacy_login','twitch')
-   )
-   SELECT login AS user,xp,isotopes FROM candidates
-   WHERE length(login) BETWEEN 3 AND 25 AND login NOT GLOB '*[^a-z0-9_]*'
-   GROUP BY login HAVING COUNT(*)=1 AND MAX(xp)>0 AND login<>'kriptonilya36'
-   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0
-   ORDER BY xp DESC,login ASC LIMIT 10`).bind(env.TWITCH_OWNER_ID||'').all();
-   return send({version:'4-public',source:'d1',items:(result.results||[]).map(r=>({user:r.user,xp:r.xp,isotopes:r.isotopes}))});
-  }
+  if(path==='/public/v4/leaderboard')return send({source:'d1',items:(await (await api(new Request(env.ADMIN_ORIGIN+'/v7/top'),env,new URL(env.ADMIN_ORIGIN+'/v7/top'),now())).json()).items||[]})
   return send({error:'Не найдено'},404);
  }catch{return send({error:'D1 временно недоступна'},503)}
 }
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
+ if(p.startsWith('/v7/')||p==='/health'||p==='/ready')return api(req,env,u,now(),()=>session(req,env))
+ if(p==='/auth/complete.js'&&m==='GET')return response("const ticket=location.hash.slice(1);history.replaceState(null,'','/auth/complete');fetch('/v7/session',{headers:{'X-Ticket':ticket}}).then(r=>r.json()).then(x=>{if(x.token&&window.opener){window.opener.postMessage({kr36:x.token},'"+site+"');window.close()}else document.body.textContent='Повтори вход с сайта лаборатории'})",'text/javascript')
+ if(p==='/auth/complete')return response('<!doctype html><meta charset=utf-8><title>Twitch · KR36</title><body>Вход…<script src="/auth/complete.js"></script>','text/html')
+ if(p.startsWith('/bot/v4/')&&m==='POST'||p==='/api/v4/grant')return json({error:'V7_ONLY'},409)
  if(p.startsWith('/bot/v4/'))return botV4(req,env,u,{json,readBody});
  if(p.startsWith('/public/v4/'))return publicV4(req,env,u);
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
  if(m==='GET'&&p==='/admin.css')return response(CSS,'text/css; charset=utf-8');
  if(m==='GET'&&p==='/admin.js')return response(CLIENT,'text/javascript; charset=utf-8');
- if(!config(env))return json({error:'Админка ещё не настроена владельцем'},503);
+ if(!config(env))return json({error:'Проверьте привязку DB, ADMIN_ORIGIN и параметры Twitch в Worker'},503);
  if(u.origin!==env.ADMIN_ORIGIN)return json({error:'Неверный адрес'},403);
  if(m==='POST'&&req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
  if(m==='GET'&&p==='/auth/login'){
   const state=random(),url=new URL('https://id.twitch.tv/oauth2/authorize');
+  await limit(env.DB,'login:'+await hash(req.headers.get('CF-Connecting-IP')||'local'),now(),12,600)
+  await sql(env.DB,'INSERT INTO v7_seen VALUES(?,?)',(u.searchParams.get('viewer')==='1'?'viewer:':'owner:')+await hash(state),now()+600).run()
   url.search=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:env.ADMIN_ORIGIN+'/auth/callback',response_type:'code',scope:'',state,force_verify:'true'}).toString();
   return redirect(url.toString(),[cookie(STATE,state,600)]);
  }
  if(m==='GET'&&p==='/auth/callback'){
   const state=u.searchParams.get('state'),code=u.searchParams.get('code'),expected=cookies(req)[STATE];
   if(!state||!expected||!(/^[a-f0-9]{64}$/).test(state)||state!==expected||!code)return response('Авторизация не подтверждена. Вернитесь на главную страницу.','text/plain; charset=utf-8',403,{'Set-Cookie':cookie(STATE,'',0)});
+  const stateHash=await hash(state)
+  const pending=await one(env.DB,'DELETE FROM v7_seen WHERE id IN (?,?) AND expires>? RETURNING id','viewer:'+stateHash,'owner:'+stateHash,now())
+  if(!pending)return json({error:'STATE'},403)
   const tokenRes=await fetch('https://id.twitch.tv/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,client_secret:env.TWITCH_CLIENT_SECRET,code,grant_type:'authorization_code',redirect_uri:env.ADMIN_ORIGIN+'/auth/callback'}),signal:AbortSignal.timeout(10000)});
   if(!tokenRes.ok)return json({error:'Twitch не подтвердил вход'},403);
   const tokens=await tokenRes.json();
@@ -205,6 +195,14 @@ async function handle(req,env){
   const v=await fetch('https://id.twitch.tv/oauth2/validate',{headers:{Authorization:'OAuth '+tokens.access_token},signal:AbortSignal.timeout(10000)});
   if(!v.ok)return json({error:'Twitch не подтвердил вход'},403);
   const owner=await v.json();
+  if(pending.id.startsWith('viewer:')&&owner.client_id===env.TWITCH_CLIENT_ID&&/^[1-9][0-9]{0,24}$/.test(owner.user_id)&&loginPattern.test(owner.login)){
+   await register(env,owner.user_id,owner.login,true)
+   const profile=await fetch('https://api.twitch.tv/helix/users',{headers:{Authorization:'Bearer '+tokens.access_token,'Client-ID':env.TWITCH_CLIENT_ID},signal:AbortSignal.timeout(5000)})
+   const avatar=profile.ok?(await profile.json()).data?.[0]?.profile_image_url:''
+   const ticket=random()
+   await sql(env.DB,'INSERT INTO v7_sessions VALUES(?,?,?,?,?)',await hash('ticket:'+ticket),owner.user_id,owner.login,now()+45,avatar||'').run()
+   return redirect('/auth/complete#'+ticket,[cookie(STATE,'',0)])
+  }
   if(owner.client_id!==env.TWITCH_CLIENT_ID||owner.user_id!==env.TWITCH_OWNER_ID||typeof owner.login!=='string')return response('Доступ разрешён только владельцу.','text/plain; charset=utf-8',403,{'Set-Cookie':cookie(STATE,'',0)});
   const token=random(),old=cookies(req)[SESSION],expiry=now()+3600;
   if(/^[a-f0-9]{64}$/.test(old||''))await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await hash(old)).run();
@@ -226,4 +224,4 @@ async function handle(req,env){
  if(m==='POST'&&p==='/api/rewards/cancel'){const b=await readBody(req);if(!b||typeof b.id!=='string'||!idPattern.test(b.id))return json({error:'Некорректная операция'},400);const r=await env.DB.prepare("UPDATE rewards SET status='cancelled',cancelled_at=? WHERE id=? AND owner_id=? AND status='pending'").bind(now(),b.id,s.owner_id).run();return r.meta.changes===1?json({ok:true}):json({error:'Операция не найдена или уже отменена'},409);}
  return json({error:'Не найдено'},404);
 }
-export default {async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}}};
+export default {scheduled,async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}}};

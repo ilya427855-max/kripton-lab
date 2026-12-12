@@ -1,0 +1,95 @@
+import {check,level,levels,ranks,badges} from './catalog.js'
+import {sql,one,rows,hash,apply,daily,wallet,health,currentEvent} from './economy.js'
+const aliases={profile:'профиль',level:'уровень',бал:'баланс',xp:'баланс',balance:'баланс',котик:'кот',cat:'кот',experiment:'эксперимент',help:'помощь',команды:'помощь',register:'регистрация',top:'топ',shop:'магазин',погладить:'ласка',квесты:'задания',ачивки:'достижения'}
+const site='https://ilya427855-max.github.io/kripton-lab/'
+export async function service(req,env,b,t,name){
+const key=name==='bot'?env.KR36_BOT_TOKEN:env.KR36_OVERLAY_TOKEN
+check(!req.headers.has('origin')&&key?.length>=48&&await hash(req.headers.get('Authorization')||'')===await hash('Bearer '+key),'SERVICE',401)
+check(Number.isInteger(b.time)&&Math.abs(t-b.time)<=60&&/^[\w-]{20,80}$/.test(b.nonce),'STALE',403)
+const r=await sql(env.DB,'INSERT OR IGNORE INTO v7_seen VALUES(?,?)',name+':'+b.nonce,t+180).run()
+check(r.meta.changes,'REPLAY',409)
+}
+export async function limit(db,k,t,n,seconds){
+const r=await one(db,'INSERT INTO v7_rate VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN at<=? THEN 1 ELSE n+1 END, at=CASE WHEN at<=? THEN excluded.at ELSE at END RETURNING n',k,t,t-seconds,t-seconds)
+check(r.n<=n,'LIMIT',429)
+}
+export async function beat(db,name,t,detail=''){
+await sql(db,'INSERT OR REPLACE INTO v7_heartbeat VALUES(?,?,?)',name,t,detail).run()
+}
+export async function top(db,c){
+return !c.flags.leaderboards?[]:rows(db,"SELECT p.twitch_login user,w.rep,w.life,json_array_length(data,'$.grants') achievements FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE json_extract(data,'$.settings.public')=1 AND w.banned=0 ORDER BY rep DESC,achievements DESC LIMIT 10")
+}
+export async function chat(env,b,t,c,register){
+const db=env.DB,uid=b.uid
+if(b.type==='heartbeat'){await beat(db,'bot',t);return {}}
+if(b.type==='stop'){await sql(db,'UPDATE v7_control SET stop=stop+1').run();await cancel(db,t);return {}}
+check(/^[\w-]{8,96}$/.test(b.event)&&['chat','command','follow','raid','gift','sub','redeem'].includes(b.type))
+const id='tw:'+b.event
+if(!(await sql(db,'INSERT OR IGNORE INTO v7_seen VALUES(?,?)',id,t+604800).run()).meta.changes)return {}
+if(!['chat','command'].includes(b.type)){await beat(db,'reaction',t,b.type);return {}}
+check(typeof uid==='string'&&/^[1-9]\d{0,24}$/.test(uid)&&/^[a-z0-9_]{3,25}$/.test(b.login))
+if(uid===env.TWITCH_OWNER_ID||uid===env.TWITCH_BOT_ID||/^(wizebot|nightbot|streamlabs|streamelements|moobot|fossabot)$/.test(b.login))return {}
+await beat(db,'bot',t)
+if(b.type==='chat'){
+await beat(db,'reaction',t,'chat')
+if(b.qualified===true&&c.flags.chat)await apply(db,uid,id,'chat',null,t)
+return {}
+}
+const raw=String(b.command).toLowerCase()
+if(!/^![a-zа-яё0-9]{1,24}$/u.test(raw))return {}
+const k=aliases[raw.slice(1)]||raw.slice(1)
+if(!'помощь профиль уровень баланс достижения кот задания событие вклад коллекция топ магазин статус эксперимент регистрация ласка капсула'.split(' ').includes(k))return {}
+await limit(db,'command:'+uid,t,1,10);await limit(db,'global',t,1,2)
+const reply=text=>({reply:('@'+b.login+' · '+text).slice(0,300)})
+if(k==='помощь')return reply('!профиль · !кот · !задания · !событие · '+site)
+if(['капсула','магазин'].includes(k))return reply(site+(k==='капсула'?'#capsule-section':'#sector'))
+if(k==='статус')return reply('KRIPTON LAB 7.0 · '+c.mode+(c.safe?' · защита':''))
+if(k==='топ')return reply((await top(db,c)).slice(0,3).map(x=>x.user+' '+x.rep).join(' · ')||'Пока нет публичных профилей')
+const e=await currentEvent(db,t)
+if(k==='событие')return reply(e?.state==='active'?e.name+' '+e.score+'/'+e.goal:'Сейчас нет активной задачи')
+if(k==='регистрация')await register(uid,b.login)
+const w=await wallet(db,uid)
+if(!w)return reply('Войди через Twitch или подтверди привязку у владельца · '+site)
+if(k==='регистрация')return reply('Пропуск активен')
+if(['эксперимент','вклад','ласка'].includes(k)){
+try{
+const r=await apply(db,uid,id,({эксперимент:'experiment',вклад:'contribute',ласка:'pet'})[k],k==='вклад'?{id:e?.id,choice:b.choice||''}:null,t)
+if(k==='эксперимент'){await beat(db,'reaction',t,'experiment');return {reply:'🧪 @'+b.login+' | '+r.label+' | '+(r.net>=0?'+':'')+r.net+' XP | Баланс: '+r.xp+' XP'}}
+return reply('Зачтено · +'+r.net+' XP')
+}catch{return reply('Действие недоступно. Проверь лимиты и настройки · '+site)}
+}
+const d=daily(w,c,t),lv=level(w.life),rank=ranks[Math.min(19,lv-1)],balance=w.xp+' XP · '+w.kr+' Kr-36'
+const cards={профиль:rank+' · ур. '+lv+' · '+balance,уровень:rank+' · '+lv+' · '+w.life+' / '+(levels[lv]||'MAX'),баланс:balance,
+достижения:d.grants.length+' / '+badges.length+' · '+d.grants.slice(-3).join(', '),кот:'Доверие '+d.trust+' / 100 · '+(d.trust>=60?'Дружелюбен':'Любопытен'),
+задания:c.quests.slice(0,4).filter((_,i)=>!d.day.quests.includes(i)).slice(0,3).join(' · ')||'Смена завершена',коллекция:Object.keys(d.inventory).length+'/30 · '+(c.catalog[d.lastItem]?.name||'Пока пусто')}
+if(!d.settings.hud||w.banned)return reply('Личное досье · '+site+'#profile')
+const text=cards[k]
+if(!c.flags.overlay||!c.overlay.hud||!(await health(db,t)).obs)return reply(text)
+const card={name:b.login,title:k,text,progress:lv===100?1:(w.life-levels[lv-1])/(levels[lv]-levels[lv-1])}
+const result=await sql(db,"INSERT INTO v7_heartbeat SELECT ?,?,? WHERE (SELECT count(*) FROM v7_heartbeat WHERE name LIKE 'hud:%' AND at>?)<6 ON CONFLICT(name) DO UPDATE SET at=excluded.at,detail=excluded.detail WHERE at<=?",'hud:'+uid+':'+k,t,JSON.stringify(card),t-30,t-20).run()
+return result.meta.changes?{}:reply(text)
+}
+export async function cancel(db,t){
+await sql(db,"UPDATE v7_outbox SET status=CASE WHEN status='started' THEN 'uncertain' ELSE 'cancelled' END,expires=? WHERE status IN ('queued','leased','started')",t).run()
+}
+export async function settle(db,t){
+await sql(db,"UPDATE v7_outbox SET status=CASE WHEN status='started' THEN 'uncertain' ELSE 'failed' END WHERE expires<=? AND status IN ('queued','leased','started')",t).run()
+const pending=await rows(db,"SELECT o.id,p.twitch_id uid FROM v7_outbox o JOIN kr36_v4_profiles p ON p.profile_id=o.pid WHERE status IN ('failed','cancelled') LIMIT 3")
+for(const q of pending)await apply(db,q.uid,'refund:'+q.id,'refund',q.id,t,'system')
+}
+export async function relay(db,b,t,c){
+if(b.ack){
+const next={started:'leased',delivered:'started',failed:'leased'}[b.ack]
+check(next&&typeof b.id==='string'&&typeof b.lease==='string')
+const r=await sql(db,'UPDATE v7_outbox SET status=?,expires=?+duration+20 WHERE id=? AND lease=? AND status=? AND expires>?',b.ack,t,b.id,b.lease,next,t).run()
+check(r.meta.changes,'LEASE',409);return {ok:true}
+}
+if(b.online)await beat(db,'obs',t)
+await settle(db,t)
+const state={stop:c.stop,settings:c.overlay,version:7}
+if(!b.online||!c.flags.overlay||c.overlay.pause)return {...state,clear:true}
+const hud=c.overlay.hud?await rows(db,"SELECT at,detail FROM v7_heartbeat WHERE name LIKE 'hud:%' AND at>? ORDER BY at LIMIT 6",t-30):[]
+const reaction=await one(db,"SELECT at,detail FROM v7_heartbeat WHERE name='reaction' AND at>?",t-15)
+const effect=await one(db,"UPDATE v7_outbox SET status='leased',lease=?,expires=? WHERE seq=(SELECT seq FROM v7_outbox WHERE status='queued' AND expires>? AND NOT EXISTS(SELECT 1 FROM v7_outbox WHERE status IN ('leased','started')) ORDER BY seq LIMIT 1) RETURNING id,kind,lease,duration",crypto.randomUUID(),t+15,t)
+return {...state,hud,reaction,effect}
+}
