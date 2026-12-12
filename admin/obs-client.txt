@@ -30,14 +30,14 @@ async function poll(){
   if(job&&(!serverReady||!ready())){await finish(false)}
   if(d.job)start(d.job);
  }catch{serverReady=false;if(job)await finish(false)}
- finally{polling=false;setTimeout(poll,5000)}
+ finally{polling=false;setTimeout(poll,ready()?5000:20000)}
 }
 function tick(){
  if(job&&!finishing){
   if(!ready()){finish(false)}
   else{const remaining=Math.max(0,Math.ceil(job.duration-(performance.now()-job.started)/1000));$('time').textContent=remaining+' сек.';if(remaining===0)finish(true)}
  }
- requestAnimationFrame(tick);
+ setTimeout(tick,250);
 }
 function readiness(){if(!ready()&&job)finish(false)}
 if(isObs&&/^[a-f0-9]{64}$/.test(token)){
