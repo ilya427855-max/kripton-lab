@@ -1154,8 +1154,8 @@ h1 { font-weight: 600; line-height: 1.4; letter-spacing: -1.1px; }
   <div class="kr36-season-controls"><div class="kr36-season-setting"><label for="kr36-theme-select">ОФОРМЛЕНИЕ</label><select id="kr36-theme-select"><option value="auto">По сезону</option><option value="winter">Новогоднее</option><option value="standard">Стандартное</option></select></div><button class="small-button" id="kr36-reset-theme" type="button">Сбросить</button></div><div class="kr36-switches" role="group" aria-label="Зимние эффекты"><button type="button" class="kr36-switch" role="switch" aria-label="Снегопад" aria-describedby="kr36-desc-snow" aria-checked="true" data-kr36-effect="snow"><span class="kr36-switch-copy"><strong>Снегопад</strong><small id="kr36-desc-snow">По всей странице</small></span><span class="kr36-switch-indicator" aria-hidden="true"><span class="kr36-switch-state">ВКЛ</span><i></i></span></button><button type="button" class="kr36-switch" role="switch" aria-label="Движение снега" aria-describedby="kr36-desc-motion" aria-checked="true" data-kr36-effect="motion"><span class="kr36-switch-copy"><strong>Движение снега</strong><small id="kr36-desc-motion">Два анимированных слоя</small></span><span class="kr36-switch-indicator" aria-hidden="true"><span class="kr36-switch-state">ВКЛ</span><i></i></span></button><button type="button" class="kr36-switch" role="switch" aria-label="Гирлянды" aria-describedby="kr36-desc-lights" aria-checked="true" data-kr36-effect="lights"><span class="kr36-switch-copy"><strong>Гирлянды</strong><small id="kr36-desc-lights">Праздничные огни</small></span><span class="kr36-switch-indicator" aria-hidden="true"><span class="kr36-switch-state">ВКЛ</span><i></i></span></button><button type="button" class="kr36-switch" role="switch" aria-label="Иней и сосульки" aria-describedby="kr36-desc-frost" aria-checked="true" data-kr36-effect="frost"><span class="kr36-switch-copy"><strong>Иней и сосульки</strong><small id="kr36-desc-frost">Заснеженные края</small></span><span class="kr36-switch-indicator" aria-hidden="true"><span class="kr36-switch-state">ВКЛ</span><i></i></span></button><button type="button" class="kr36-switch" role="switch" aria-label="Зимний пейзаж" aria-describedby="kr36-desc-landscape" aria-checked="true" data-kr36-effect="landscape"><span class="kr36-switch-copy"><strong>Зимний пейзаж</strong><small id="kr36-desc-landscape">Горы и ёлки</small></span><span class="kr36-switch-indicator" aria-hidden="true"><span class="kr36-switch-state">ВКЛ</span><i></i></span></button><p class="kr36-switch-note" id="kr36-switch-note" role="status"></p></div>
 </section>
 <div class="dashboard-grid">
-<section class="profile-plaque" id="profile" aria-labelledby="profile-heading"><div class="panel-heading"><span id="profile-heading"><i class="panel-square"></i>ЛИЧНЫЙ ПРОПУСК</span><span class="panel-code">ID / 036—U</span></div><div class="profile-header"><div class="profile-identity"><div class="flask-wrapper"><canvas id="flaskCanvas" width="76" height="96" aria-hidden="true"></canvas><svg><use href="#i-flask"/></svg><span id="flask-dna-tag">Kr-36:LV1</span></div><div class="id-details"><div class="profile-name-row"><h2 id="p-username">Гость Лаборатории</h2><span id="p-level-tag">Уровень 1</span></div><div class="sync-indicator" id="sync-status" role="status">Введи Twitch-ник, чтобы загрузить своё досье</div></div></div></div><form class="auth-bar" onsubmit="event.preventDefault();applyUser()"><label for="username-input" class="sr-only">Твой Twitch-ник</label><span class="input-at">@</span><input id="username-input" type="text" placeholder="Твой Twitch-никнейм" autocomplete="username" spellcheck="false" maxlength="26"><button type="submit" id="profile-load-btn">Загрузить досье<svg><use href="#i-arrow"/></svg></button></form><div class="level-widget"><div class="level-label"><span id="p-rank-name">Ранг: Стажёр</span><span id="p-xp-text">0 / 100 XP</span></div><div class="progress-bar-bg" role="progressbar" aria-label="Прогресс текущего уровня" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar-fill" id="p-xp-bar"></div></div></div><div class="stats-grid"><div class="stat-card"><span class="val" id="stat-ach">0 / 36</span><span class="lbl">Вех по досье</span></div><div class="stat-card"><span class="val" id="stat-days">0</span><span class="lbl">Смен на вахте</span></div><div class="stat-card"><span class="val" id="stat-exp">0</span><span class="lbl">Экспериментов</span></div><div class="stat-card"><span class="val" id="stat-accidents">0</span><span class="lbl">Аварий</span></div><div class="stat-card isotope-stat"><span class="val" id="stat-iso">0</span><span class="lbl">Изотопов Kr-36</span></div></div><p class="profile-refresh-note">Досье обновляется автоматически, пока страница открыта. Если бот не передал изменения, отправь <button class="inline-command" onclick="copyCmd('!синхрон')">!синхрон</button> в Twitch-чат.</p><div class="user-cosmetics"><span>ЗВАНИЕ <strong id="p-active-title">«Не выбрано»</strong></span><span>ЗНАЧОК <strong id="p-active-badge">[Не выбран]</strong></span><button onclick="switchNav('wardrobe',document.querySelector('[data-tab=wardrobe]'))" aria-label="Открыть гардероб"><svg><use href="#i-up"/></svg></button></div></section>
-<section class="capsule-widget" id="capsule-section" aria-labelledby="capsule-title"><div class="panel-heading"><span><i class="panel-square"></i>ЕЖЕДНЕВНЫЙ РИТУАЛ</span><span class="capsule-tag">DAILY DROP</span></div><div class="capsule-body"><div class="capsule-art" aria-hidden="true"><div class="capsule-orbit"></div><div class="capsule-object"><div class="capsule-cap"></div><div class="capsule-glass"><svg><use href="#i-atom"/></svg><span>Kr</span></div><div class="capsule-base"></div></div><span class="capsule-spark s1">+</span><span class="capsule-spark s2">+</span><span class="capsule-art-code">C—036 / 24H</span></div><div class="capsule-info"><span class="micro-label">ТВОЙ ЗАПАС ЭНЕРГИИ</span><h2 id="capsule-title">Капсула дня</h2><p id="capsule-status-desc">Загрузи досье и получи код для Twitch-бота.</p></div></div><button class="capsule-action-btn" id="capsule-btn" onclick="openCapsuleModal()" disabled>Введите Twitch-ник</button><div class="capsule-note"><svg><use href="#i-lock"/></svg>Награду выдаёт бот в чате трансляции</div></section>
+<section class="profile-plaque" id="profile" aria-labelledby="profile-heading"><div class="panel-heading"><span id="profile-heading"><i class="panel-square"></i>ЛИЧНЫЙ ПРОПУСК</span><span class="panel-code">ID / 036—U</span></div><div class="profile-header"><div class="profile-identity"><div class="flask-wrapper"><canvas id="flaskCanvas" width="76" height="96" aria-hidden="true"></canvas><svg><use href="#i-flask"/></svg><span id="flask-dna-tag">Kr-36:LV1</span></div><div class="id-details"><div class="profile-name-row"><h2 id="p-username">Гость Лаборатории</h2><span id="p-level-tag">Уровень 1</span></div><div class="sync-indicator" id="sync-status" role="status">Введи Twitch-ник, чтобы загрузить досье из D1</div></div></div></div><form class="auth-bar" onsubmit="event.preventDefault();applyUser()"><label for="username-input" class="sr-only">Твой Twitch-ник</label><span class="input-at">@</span><input id="username-input" type="text" placeholder="Твой Twitch-никнейм" autocomplete="username" spellcheck="false" maxlength="26"><button type="submit" id="profile-load-btn">Загрузить досье<svg><use href="#i-arrow"/></svg></button></form><p class="micro-label" role="note">ПЕРЕХОД V4 · Досье и рейтинг доступны. Игровые начисления и капсулы на обслуживании.</p><div class="level-widget"><div class="level-label"><span id="p-rank-name">Ранг: Стажёр</span><span id="p-xp-text">0 / 100 XP</span></div><div class="progress-bar-bg" role="progressbar" aria-label="Прогресс текущего уровня" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar-fill" id="p-xp-bar"></div></div></div><div class="stats-grid"><div class="stat-card"><span class="val" id="stat-ach">0 / 36</span><span class="lbl">Вех по досье</span></div><div class="stat-card"><span class="val" id="stat-days">0</span><span class="lbl">Смен на вахте</span></div><div class="stat-card"><span class="val" id="stat-exp">0</span><span class="lbl">Экспериментов</span></div><div class="stat-card"><span class="val" id="stat-accidents">0</span><span class="lbl">Аварий</span></div><div class="stat-card isotope-stat"><span class="val" id="stat-iso">0</span><span class="lbl">Изотопов Kr-36</span></div></div><p class="profile-refresh-note">Досье обновляется автоматически, пока страница открыта. Если бот не передал изменения, отправь <button class="inline-command" onclick="copyCmd('!синхрон')">!синхрон</button> в Twitch-чат.</p><div class="user-cosmetics"><span>ЗВАНИЕ <strong id="p-active-title">«Не выбрано»</strong></span><span>ЗНАЧОК <strong id="p-active-badge">[Не выбран]</strong></span><button onclick="switchNav('wardrobe',document.querySelector('[data-tab=wardrobe]'))" aria-label="Открыть гардероб"><svg><use href="#i-up"/></svg></button></div></section>
+<section class="capsule-widget" id="capsule-section" aria-labelledby="capsule-title"><div class="panel-heading"><span><i class="panel-square"></i>ЕЖЕДНЕВНЫЙ РИТУАЛ</span><span class="capsule-tag">DAILY DROP</span></div><div class="capsule-body"><div class="capsule-art" aria-hidden="true"><div class="capsule-orbit"></div><div class="capsule-object"><div class="capsule-cap"></div><div class="capsule-glass"><svg><use href="#i-atom"/></svg><span>Kr</span></div><div class="capsule-base"></div></div><span class="capsule-spark s1">+</span><span class="capsule-spark s2">+</span><span class="capsule-art-code">C—036 / 24H</span></div><div class="capsule-info"><span class="micro-label">ТВОЙ ЗАПАС ЭНЕРГИИ</span><h2 id="capsule-title">Капсула дня</h2><p id="capsule-status-desc">Капсулы на обслуживании до подключения бота V4.</p></div></div><button class="capsule-action-btn" id="capsule-btn" onclick="openCapsuleModal()" disabled>Капсулы на обслуживании</button><div class="capsule-note"><svg><use href="#i-lock"/></svg>Новые коды временно не выдаются</div></section>
 </div>
 <section class="modules-section" id="modules" aria-labelledby="module-heading"><div class="section-heading"><div><div class="eyebrow small">ТВОЙ ПУТЬ В СЕКТОРЕ</div><h2 id="module-heading">36 вех комплекса<span class="heading-count">01 — 36</span></h2></div><span class="section-side-note">КАЖДАЯ ВЕХА — ЧАСТЬ ТВОЕЙ ИСТОРИИ <svg><use href="#i-trophy"/></svg></span></div>
 <div class="module-tabs" role="group" aria-label="Разделы лаборатории"><button class="module-select active" data-select="catalog" onclick="switchNav('catalog',document.querySelector('[data-tab=catalog]'))">Вехи комплекса <span>36</span></button><button class="module-select" data-select="wardrobe" onclick="switchNav('wardrobe',document.querySelector('[data-tab=wardrobe]'))">Гардероб</button><button class="module-select" data-select="market" onclick="switchNav('market',document.querySelector('[data-tab=market]'))">Чёрный рынок</button><button class="module-select" data-select="hof" onclick="switchNav('hof',document.querySelector('[data-tab=hof]'))">Зал славы</button><button class="module-select" data-select="commands" onclick="switchNav('commands',document.querySelector('[data-tab=commands]'))">Пульт команд</button><button class="module-select" data-select="map" onclick="switchNav('map',document.querySelector('[data-tab=map]'))">Схема лаборатории</button><button class="module-select" data-select="faq" onclick="switchNav('faq',document.querySelector('[data-tab=faq]'))">Частые вопросы</button><button class="module-select" data-select="ideas" onclick="switchNav('ideas',document.querySelector('[data-tab=ideas]'))">Идеи и предложения</button></div>
@@ -1175,11 +1175,11 @@ h1 { font-weight: 600; line-height: 1.4; letter-spacing: -1.1px; }
 <div class="module-tab" id="tab-faq" hidden>
 <p class="module-intro">Пять ответов, которые пригодятся во время смены. Если ты здесь впервые, загляни и в <button class="inline-action" onclick="showGuide()">«Новенький в секторе?»</button> — там короткий маршрут знакомства.</p>
 <div class="faq-list">
-<details class="faq-item" open><summary><span class="faq-number">01</span><h3>Как попасть в лабораторию и загрузить свой прогресс?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Открой трансляцию kriptonilya36 и отправь <button class="inline-command" onclick="copyCmd('!профиль')">!профиль <svg><use href="#i-copy"/></svg></button> в Twitch-чат. Затем введи свой Twitch-ник в блоке «Личный пропуск» и нажми «Загрузить досье». Используй ник аккаунта, с которого пишешь в чат.</p></div></details>
-<details class="faq-item"><summary><span class="faq-number">02</span><h3>Откуда берутся опыт и изотопы Kr-36?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Участвуй в эфире и лабораторных активностях: общайся с ботом, проводи эксперименты и забирай капсулу дня. Начисления обрабатывает бот. Опыт повышает ранг, а изотопы можно тратить на действия Чёрного рынка. Актуальный запас отображается в твоём досье.</p></div></details>
-<details class="faq-item"><summary><span class="faq-number">03</span><h3>Как забрать награду из капсулы дня?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Сначала загрузи досье, затем нажми «Вскрыть капсулу». Скопируй появившуюся команду вида <code>!код KRP-XXXXXXXX</code> и отправь её в Twitch-чат со своего аккаунта. Дождись ответа бота: он проверяет код и возможность получить награду.</p></div></details>
+<details class="faq-item" open><summary><span class="faq-number">01</span><h3>Как попасть в лабораторию и загрузить свой прогресс?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Введи Twitch-ник в блоке «Личный пропуск» и нажми «Загрузить досье». Сайт читает рабочую базу D1. Регистрация новых профилей откроется после подключения бота V4.</p></div></details>
+<details class="faq-item"><summary><span class="faq-number">02</span><h3>Откуда берутся опыт и изотопы Kr-36?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Опыт повышает ранг, изотопы используются в Чёрном рынке. Сейчас рабочие балансы доступны из D1, а начисления, эксперименты и покупки временно приостановлены до подключения бота V4.</p></div></details>
+<details class="faq-item"><summary><span class="faq-number">03</span><h3>Как забрать награду из капсулы дня?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Выдача капсул временно приостановлена. Капсулы вернутся после подключения бота V4 и серверной проверки наград.</p></div></details>
 <details class="faq-item"><summary><span class="faq-number">04</span><h3>Почему я нажал кнопку, а в эфире ничего не произошло?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Кнопки рынка, гардероба и пульта подготавливают команду. Её нужно вставить и отправить в чат трансляции. После этого бот проверит твои ресурсы, допуск и перезарядку действия. Если команда недоступна, ориентируйся на его ответ в чате.</p></div></details>
-<details class="faq-item"><summary><span class="faq-number">05</span><h3>Досье не найдено или прогресс выглядит устаревшим. Что делать?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Проверь написание Twitch-ника и отправь <button class="inline-command" onclick="copyCmd('!профиль')">!профиль <svg><use href="#i-copy"/></svg></button> в чат. После ответа бота повторно нажми «Загрузить досье» на сайте. Если сайт сообщает об отсутствии связи, попробуй ещё раз позже. Вехи отображаются по данным последней загрузки досье.</p></div></details>
+<details class="faq-item"><summary><span class="faq-number">05</span><h3>Досье не найдено или прогресс выглядит устаревшим. Что делать?</h3><span class="faq-toggle" aria-hidden="true">+</span></summary><div class="faq-answer"><p>Проверь написание Twitch-ника и повторно нажми «Загрузить досье». Если старый бот показывает другой баланс, ориентируйся на D1 и сообщи владельцу. Вехи отображаются по данным последней загрузки.</p></div></details>
 </div></div>
 <div class="module-tab" id="tab-ideas" hidden>
 <p class="module-intro">Есть идея для эфира, бота или самой лаборатории? Расскажи, что хочется изменить и чем это поможет зрителям.</p>
@@ -1284,7 +1284,7 @@ h1 { font-weight: 600; line-height: 1.4; letter-spacing: -1.1px; }
 <div class="bottom-strip"><a class="support-button support-button-inline" href="https://donatty.com/kriptonilya36" target="_blank" rel="noopener noreferrer"><span class="support-icon"><svg><use href="#i-heart"/></svg></span><span><strong>Поддержать лабораторию</strong><small>Вместе развиваем Сектор №36</small></span><svg class="support-arrow"><use href="#i-up"/></svg></a><div><svg><use href="#i-atom"/></svg><span>Создано для тех, кто <b>внутри эксперимента.</b></span></div><a href="https://twitch.tv/kriptonilya36" target="_blank" rel="noopener noreferrer">twitch.tv/kriptonilya36 <svg><use href="#i-up"/></svg></a></div>
 <footer><span>© KRIPTON LAB · СЕКТОР №36</span><span>STAY CURIOUS. STAY RADIOACTIVE. <i class="signal-dot"></i></span><button onclick="window.scrollTo({top:0,behavior:'smooth'})">НАВЕРХ ↑</button></footer>
 </main></div></div>
-<div class="modal-overlay" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden><div class="dialog guide-dialog"><button class="close-modal icon-button" onclick="hideModal('guide-modal')" aria-label="Закрыть инструкцию"><svg><use href="#i-x"/></svg></button><div class="eyebrow">ПРОТОКОЛ ПЕРВОЙ СМЕНЫ</div><h2 id="guide-title">Ты теперь в лаборатории.</h2><p class="dialog-lead">KRIPTON LAB связывает твой прогресс на Twitch с событиями в эфире. Три шага — и ты в эксперименте.</p><ol class="guide-steps"><li><span>01</span><div><h3>Познакомься с ботом</h3><p>Открой трансляцию kriptonilya36 и отправь <button onclick="copyCmd('!профиль')">!профиль <svg><use href="#i-copy"/></svg></button> в чат.</p></div></li><li><span>02</span><div><h3>Загрузи своё досье</h3><p>Введи Twitch-ник на сайте. Здесь появятся твой опыт, ранг, изотопы и прогресс 36 вех.</p></div></li><li><span>03</span><div><h3>Меняй ход эфира</h3><p>Забирай код капсулы, выбирай команды Чёрного рынка и открывай звания. Скопированные команды отправляй в чат — их выполняет бот.</p></div></li></ol><div class="guide-extra"><svg><use href="#i-atom"/></svg><p>В эфире тебя ждёт кот в наушниках: он реагирует на заботу и аварии реактора. А у лидера месяца есть шанс открыть Колбу Судьбы.</p></div><button class="primary-button" onclick="hideModal('guide-modal');focusProfile()">Готов к первой смене<svg><use href="#i-arrow"/></svg></button></div></div>
+<div class="modal-overlay" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden><div class="dialog guide-dialog"><button class="close-modal icon-button" onclick="hideModal('guide-modal')" aria-label="Закрыть инструкцию"><svg><use href="#i-x"/></svg></button><div class="eyebrow">ПРОТОКОЛ ПЕРВОЙ СМЕНЫ</div><h2 id="guide-title">Ты теперь в лаборатории.</h2><p class="dialog-lead">KRIPTON LAB связывает твой прогресс на Twitch с событиями в эфире. Три шага — и ты в эксперименте.</p><ol class="guide-steps"><li><span>01</span><div><h3>Познакомься с ботом</h3><p>Открой трансляцию kriptonilya36 и отправь <button onclick="copyCmd('!профиль')">!профиль <svg><use href="#i-copy"/></svg></button> в чат.</p></div></li><li><span>02</span><div><h3>Загрузи своё досье</h3><p>Введи Twitch-ник на сайте. Здесь появятся твой опыт, ранг, изотопы и прогресс 36 вех.</p></div></li><li><span>03</span><div><h3>Меняй ход эфира</h3><p>Изучи команды Чёрного рынка и звания. Игровые действия вернутся после завершения перехода на V4.</p></div></li></ol><div class="guide-extra"><svg><use href="#i-atom"/></svg><p>В эфире тебя ждёт кот в наушниках: он реагирует на заботу и аварии реактора. А у лидера месяца есть шанс открыть Колбу Судьбы.</p></div><button class="primary-button" onclick="hideModal('guide-modal');focusProfile()">Готов к первой смене<svg><use href="#i-arrow"/></svg></button></div></div>
 <div class="modal-overlay capsule-modal-overlay" id="capsule-modal" role="dialog" aria-modal="true" aria-labelledby="capsule-modal-title" hidden><div class="dialog capsule-modal"><button class="close-modal icon-button" onclick="closeCapsuleModal()" aria-label="Закрыть капсулу"><svg><use href="#i-x"/></svg></button><div class="eyebrow">ПРОТОКОЛ РАЗГЕРМЕТИЗАЦИИ</div><div class="modal-atom"><svg><use href="#i-atom"/></svg></div><h2 id="capsule-modal-title">Твоя капсула на связи.</h2><p class="dialog-lead">Получи код и передай его боту в чате трансляции.</p><div class="capsule-result-code" id="modal-code-display">ПОДКЛЮЧЕНИЕ…</div><p class="command-caption">КОМАНДА ДЛЯ TWITCH</p><div id="modal-cmd-text" class="selectable-command" tabindex="0">Ожидание кода…</div><button class="primary-button" id="capsule-copy-btn" onclick="copyModalCode()" disabled><svg><use href="#i-copy"/></svg>Скопировать команду</button><a class="modal-twitch" href="https://twitch.tv/kriptonilya36" target="_blank" rel="noopener noreferrer">Открыть трансляцию <svg><use href="#i-up"/></svg></a></div></div>
 <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
 <script>
@@ -1375,7 +1375,7 @@ function fillSuggestionExample(type){
 
 </script><script>
 'use strict';
-    const FIREBASE_BASE_URL = "https://kripton-lab-db-default-rtdb.europe-west1.firebasedatabase.app/";
+    const PUBLIC_API = "https://kripton-lab-admin.ilya427855.workers.dev/public/v4/";
 
     const XP_THRESHOLDS = [
         0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 
@@ -1461,8 +1461,6 @@ let activeCatFilter = 'ALL';
 let activeStatusFilter = 'ALL';
 let profileRequest = 0;
 let lastProfileRefresh = 0;
-let capsuleBusy = false;
-let pendingCapsuleCommand = '';
 let toastTimer;
 const el = id => document.getElementById(id);
 const normalizeUser = name => String(name || '').trim().toLowerCase().replace(/^@/, '');
@@ -1505,16 +1503,17 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-        const response = await fetch(`${FIREBASE_BASE_URL}users/${encodeURIComponent(cleanUser)}.json?t=${Date.now()}`, {
-            cache: 'no-cache', signal: controller.signal
+        const response = await fetch(`${PUBLIC_API}profile?login=${encodeURIComponent(cleanUser)}`, {
+            cache: 'no-cache', credentials: 'omit', signal: controller.signal
         });
-        if (!response.ok) throw new Error(`firebase-${response.status}`);
+        if (!response.ok) throw new Error(`d1-${response.status}`);
         const cloudData = await response.json();
         if (request !== profileRequest) return;
         if (!cloudData || typeof cloudData !== 'object' || Array.isArray(cloudData)) {
-            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье пока нет. Напишите !профиль в чате трансляции.', background ? 'stale' : 'empty');
+            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье пока нет в D1. Регистрация новых профилей откроется после подключения бота V4.', background ? 'stale' : 'empty');
             return;
         }
+        if (cloudData.source !== 'd1' || cloudData.user !== cleanUser) throw new Error('dossier-source');
         userData = {
             username: typeof cloudData.user === 'string' && cloudData.user.trim() ? cloudData.user : cleanUser,
             xp: safeNumber(cloudData.lab_xp ?? cloudData.xp),
@@ -1547,7 +1546,7 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
         checkCapsuleAvailability();
         const updated = userData.lastUpdated > 0 ? new Date(userData.lastUpdated < 1e12 ? userData.lastUpdated * 1000 : userData.lastUpdated) : null;
         const updatedLabel = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-        setSyncStatus(updatedLabel ? 'Данные бота: ' + updatedLabel : 'Досье синхронизировано · ' + new Date().toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}), 'success');
+        setSyncStatus('D1 · ' + (cloudData.mode === 'maintenance' ? 'обслуживание · ' : '') + (updatedLabel ? 'Баланс обновлён: ' + updatedLabel : 'Досье загружено'), 'success');
         document.dispatchEvent(new CustomEvent('kripton:profile', {detail:{username:userData.username, level:userData.level}}));
     } catch (error) {
         if (request !== profileRequest) return;
@@ -1699,14 +1698,15 @@ async function loadLeaderboard() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-        const response = await fetch(`${FIREBASE_BASE_URL}users.json?t=${Date.now()}`, {cache:'no-cache', signal:controller.signal});
+        const response = await fetch(`${PUBLIC_API}leaderboard`, {cache:'no-cache', credentials:'omit', signal:controller.signal});
         if (!response.ok) throw new Error('ranking-unavailable');
         const data = await response.json();
-        const list = Object.entries(data && typeof data === 'object' ? data : {}).map(([key, value]) => ({
-            user: String(value?.user || key),
+        if (data?.source !== 'd1' || !Array.isArray(data.items)) throw new Error('ranking-source');
+        const list = data.items.map(value => ({
+            user: String(value?.user || ''),
             xp: safeNumber(value?.lab_xp ?? value?.xp),
             isotopes: safeNumber(value?.lab_isotopes ?? value?.isotopes)
-        })).filter(item => item.user.toLowerCase() !== 'kriptonilya36' && item.xp > 0).sort((a,b) => b.xp - a.xp).slice(0,10);
+        })).filter(item => /^[a-z0-9_]{3,25}$/.test(item.user) && item.user !== 'kriptonilya36' && item.xp > 0).sort((a,b) => b.xp - a.xp).slice(0,10);
         const fragment = document.createDocumentFragment();
         list.forEach((item, index) => {
             const row = document.createElement('tr');
@@ -1723,70 +1723,28 @@ async function loadLeaderboard() {
             fragment.append(row);
         });
         body.replaceChildren(fragment);
-        if (!list.length) body.innerHTML = '<tr><td colspan="5" class="table-message">Рейтинг пока пуст. Начните с команды !профиль в чате.</td></tr>';
+        if (!list.length) body.innerHTML = '<tr><td colspan="5" class="table-message">Рейтинг D1 пока пуст.</td></tr>';
     } catch {
         body.innerHTML = '<tr><td colspan="5" class="table-message">Не удалось получить рейтинг. <button type="button" class="text-button" onclick="loadLeaderboard()">Попробовать снова</button></td></tr>';
     } finally { clearTimeout(timeout); }
 }
 
+// During migration no browser-side capsule creation or balance writes are allowed.
 function checkCapsuleAvailability() {
     const button = el('capsule-btn');
     if (!button) return;
-    button.disabled = !hasProfile || capsuleBusy;
-    button.textContent = !hasProfile ? 'Введите Twitch-ник' : capsuleBusy ? 'Синтез кода…' : 'Вскрыть капсулу';
-    textAt('capsule-status-desc', hasProfile ? 'Получите код и отправьте его боту в чат трансляции.' : 'Загрузите Twitch-профиль, чтобы получить код для бота.');
+    button.disabled = true;
+    button.textContent = 'Капсулы на обслуживании';
+    textAt('capsule-status-desc', 'Капсулы вернутся после подключения безопасной выдачи через D1 и бота V4.');
 }
-
-async function openCapsuleModal() {
-    if (!hasProfile) {
-        copyToast('Сначала загрузите свой Twitch-профиль.');
-        window.focusProfile?.();
-        return;
-    }
-    if (capsuleBusy) return;
-    const modal = el('capsule-modal');
-    if (!modal) return;
-    capsuleBusy = true;
-    pendingCapsuleCommand = '';
-    checkCapsuleAvailability();
-    textAt('modal-code-display', 'СИНТЕЗ КОДА…');
-    textAt('modal-cmd-text', 'Устанавливаем связь с лабораторией');
-    modal.dataset.state = 'loading';
-    const copyButton = el('capsule-copy-btn') || modal.querySelector('[onclick*="copyModalCode"]');
-    if (copyButton) copyButton.disabled = true;
-    if (typeof window.showModal === 'function') window.showModal('capsule-modal');
-    else { modal.style.display = 'flex'; modal.setAttribute('aria-hidden', 'false'); }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-        const bytes = new Uint8Array(4);
-        crypto.getRandomValues(bytes);
-        const token = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('').toUpperCase();
-        const response = await fetch(`${FIREBASE_BASE_URL}capsules/${token}.json`, {
-            method:'PUT', headers:{'Content-Type':'application/json'}, signal:controller.signal,
-            body:JSON.stringify({user:normalizeUser(userData.username), date:new Date().toISOString().slice(0,10), claimed:false})
-        });
-        if (!response.ok) throw new Error('capsule-write-failed');
-        pendingCapsuleCommand = `!код KRP-${token}`;
-        textAt('modal-code-display', `KRP-${token}`);
-        textAt('modal-cmd-text', pendingCapsuleCommand);
-        modal.dataset.state = 'ready';
-        if (copyButton) copyButton.disabled = false;
-    } catch {
-        textAt('modal-code-display', 'НЕТ СВЯЗИ');
-        textAt('modal-cmd-text', 'Код не создан. Закройте окно и попробуйте ещё раз.');
-        modal.dataset.state = 'error';
-    } finally {
-        clearTimeout(timeout);
-        capsuleBusy = false;
-        checkCapsuleAvailability();
-    }
+function openCapsuleModal() {
+    copyToast('Капсулы временно отключены: идёт переход на D1.');
 }
 function closeCapsuleModal() {
     if (typeof window.hideModal === 'function') window.hideModal('capsule-modal');
     else if (el('capsule-modal')) { el('capsule-modal').style.display = 'none'; el('capsule-modal').setAttribute('aria-hidden', 'true'); }
 }
-function copyModalCode() { if (pendingCapsuleCommand) return copyCmd(pendingCapsuleCommand); }
+function copyModalCode() { copyToast('Выдача кодов временно отключена.'); }
 
 async function copyCmd(command) {
     const value = String(command || '').trim();
@@ -1957,7 +1915,7 @@ window.addEventListener?.('pageshow', startProfileRefresh);
   const commands = [
     {
       id:'profile',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Моё досье',command:'!профиль',aliases:['!досье','!profile'],cost:0,cooldown:commonCooldown,
-      description:'Покажи ранг, опыт и изотопы в чате и оверлее. Бот также отправит текущее досье в Firebase.'
+      description:'Команда чата и оверлея. Во время перехода старый бот может показывать неактуальные данные; рабочий баланс смотри в досье D1.'
     },
     {
       id:'experiment',category:'РЕАКТОР',name:'Штатный эксперимент',command:'!эксперимент',aliases:['!exp','!опыт'],cost:0,cooldown:'Один штатный опыт в сутки, сброс в 00:00 UTC (03:00 МСК). После аварии — 15 минут карантина. ' + commonCooldown,
@@ -1981,7 +1939,7 @@ window.addEventListener?.('pageshow', startProfileRefresh);
     },
     {
       id:'capsule',category:'КАПСУЛА ДНЯ',name:'Получить код капсулы',command:'',syntax:'!код <код из твоей капсулы>',action:'capsule',aliases:['!код','!капсула','!claim'],cost:0,cooldown:'Одна погашенная капсула в сутки, сброс в 00:00 UTC (03:00 МСК). ' + commonCooldown,
-      description:'Открой настоящую капсулу сайта, затем скопируй выданный код в Twitch-чат. Обычная награда — 35–65 XP и возможный Kr-36; овердрайв — 100 XP и один Kr-36.'
+      description:'Капсулы временно отключены на время перехода к серверной выдаче V4. Ранее сохранённые капсулы не удалены.'
     },
     {
       id:'market',category:'ЧЁРНЫЙ РЫНОК',name:'Посмотреть рынок в чате',command:'!крафт',aliases:['!рынок'],cost:0,cooldown:commonCooldown,
@@ -2017,7 +1975,7 @@ window.addEventListener?.('pageshow', startProfileRefresh);
     },
     {
       id:'top',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Топ исследователей в чате',command:'!топ',aliases:['!лидеры','!top'],cost:0,cooldown:commonCooldown,
-      description:'Покажи трёх лидеров по XP из локальных данных бота и вызови событие рейтинга в оверлее. На сайте отображается отдельный топ-10 из Firebase.'
+      description:'Команда рейтинга в чате. Актуальный топ-10 новой базы D1 доступен в Зале славы; бот ещё подключается к V4.'
     },
     {
       id:'level',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Мой уровень допуска',command:'!уровень',aliases:['!допуск','!lvl'],cost:0,cooldown:commonCooldown,
@@ -2057,10 +2015,6 @@ window.addEventListener?.('pageshow', startProfileRefresh);
     {
       id:'clear-badge',category:'ГАРДЕРОБ',name:'Снять значок',command:'!значок снять',aliases:[],cost:0,cooldown:commonCooldown,
       description:'Убери активный значок из профиля и оверлея. Купленный допуск к значку остаётся в данных бота.'
-    },
-    {
-      id:'sync',category:'ДОСЬЕ И НАВИГАЦИЯ',name:'Синхронизировать своё досье',command:'!синхрон',aliases:['!синхрон','!sync','!пуш','!push'],cost:0,cooldown:'Отдельный кулдаун этой команды в текущем коде не задан.',
-      description:'Принудительно отправь свои текущие локальные данные бота в Firebase, затем обнови досье на сайте. Команда копируется без чужого ника.'
     }
   ];
   window.KRIPTON_COMMANDS = Object.freeze(commands.map(command => Object.freeze({
@@ -2137,7 +2091,7 @@ window.addEventListener?.('pageshow', startProfileRefresh);
  const rooms = {
   reactor: { code: '04', type: 'ЦЕНТР ЭКСПЕРИМЕНТА', title: 'Реакторное ядро', icon: 'i-atom', description: 'Сердце Сектора №36. Изотопы Kr-36 связывают твой прогресс с действиями в эфире. Здесь сходятся все коридоры лаборатории — и все пути исследователя.', note: 'Нажми «Импульс ядра», чтобы оживить схему. Ядро ответит светом и мягким звуком. Звук можно выключить кнопкой в шапке.', action: 'Открыть команды', tab: 'commands', extra: 'Импульс ядра', pulse: true },
   biolab: { code: '02', type: 'ТЕРРИТОРИЯ БИО-МАСКОТА', title: 'Биолаборатория', icon: 'i-flask', description: 'Здесь живёт лабораторный кот в наушниках. В эфире он реагирует на заботу и аварии. Нано-мята с Чёрного рынка будит кота, включает рейв и даёт +25 XP.', note: 'Нано-мята стоит 1 Kr-36. Скопируй команду и отправь в Twitch-чат — действие выполняет бот.', action: 'Скопировать !крафт мята', command: '!крафт мята', extra: 'В Чёрный рынок', extraTab: 'market' },
-  capsule: { code: '03', type: 'ШЛЮЗ ВЫДАЧИ', title: 'Капсульный шлюз', icon: 'i-box', description: 'Короткая остановка перед новой сменой. В блоке «Капсула дня» ты получаешь персональный код, который можно передать лабораторному боту.', note: 'Сначала загрузи своё Twitch-досье. Награду выдаёт бот после команды с кодом в чате трансляции.', action: 'К капсуле дня', target: 'capsule-section', extra: 'Все команды', extraTab: 'commands' },
+  capsule: { code: '03', type: 'ШЛЮЗ ВЫДАЧИ', title: 'Капсульный шлюз', icon: 'i-box', description: 'Капсульный шлюз временно на обслуживании до подключения выдачи через сервер V4.', note: 'История капсул сохранена. Новые коды пока не выдаются.', action: 'К капсуле дня', target: 'capsule-section', extra: 'Все команды', extraTab: 'commands' },
   archive: { code: '05', type: 'ДОСЬЕ И ОТКРЫТИЯ', title: 'Архив Сектора №36', icon: 'i-trophy', description: 'Тридцать шесть вех хранят историю твоего участия: первые смены, синтезы, изотопы и секретные протоколы. Условия и прогресс собраны в каталоге.', note: 'Загруженное досье определяет прогресс вех. На карте показаны комнаты, а весь список достижений находится в архиве.', action: 'Открыть 36 вех', tab: 'catalog', extra: 'Загрузить досье', profile: true },
   market: { code: '06', type: 'СКЛАД СИНДИКАТА', title: 'Склад Синдиката', icon: 'i-box', description: 'За этой дверью — Чёрный рынок. Обменивай Kr-36 на боевую тревогу, сброс карантина, кофе для чата, звуковую диверсию и особое звание.', note: 'На сайте ты выбираешь и копируешь команду. Покупку и действие в эфире обрабатывает Twitch-бот.', action: 'В Чёрный рынок', tab: 'market', extra: 'Все команды', extraTab: 'commands' },
   observatory: { code: '01', type: 'ОБЗОР ИССЛЕДОВАТЕЛЕЙ', title: 'Обсерватория', icon: 'i-chart', description: 'Точка обзора на весь сектор. В Зале славы собраны ведущие исследователи по опыту. Здесь можно открыть рейтинг и увидеть прогресс ведущих исследователей.', note: 'Рейтинг загружается из базы лаборатории при открытии Зала славы. Выбери комнату, чтобы перейти к связанному разделу.', action: 'Открыть Зал славы', tab: 'hof', extra: 'На трансляцию', twitch: true },
