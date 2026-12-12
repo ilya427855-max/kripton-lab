@@ -1,0 +1,64 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const token=location.hash.slice(1),preview=new URLSearchParams(location.search).get('preview')==='1';
+const lease=crypto.randomUUID();
+const titles={mint:'Нано-мята',diversion:'Звуковая диверсия',alarm:'Боевая тревога'},durations={mint:12,diversion:6,alarm:180};
+let active=false,visible=false,streaming=false,ctx=null,job=null,polling=false,serverReady=false,stopping=false,finishing=false,tones=[];
+const isObs=!!window.obsstudio&&typeof window.obsstudio.getStatus==='function';
+const ready=()=>isObs&&active&&visible&&!document.hidden&&streaming&&ctx?.state==='running'&&!stopping;
+function stopTones(){for(const o of tones){try{o.stop()}catch{}}tones=[]}
+function tone(hz,when,len,volume,type='sine'){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+when;o.type=type;o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+len+.02);tones.push(o);o.onended=()=>{tones=tones.filter(x=>x!==o);o.disconnect();g.disconnect()}}
+function playSound(sku){if(sku==='mint'){[440,550,660,550,440,660].forEach((hz,i)=>tone(hz,i*.25,.18,.035,'triangle'))}else if(sku==='diversion'){[250,190,360,140,270].forEach((hz,i)=>tone(hz,i*.32,.24,.028,'triangle'))}else{tone(350,0,.4,.045,'triangle');tone(490,.5,.4,.045,'triangle');tone(350,1,.4,.035,'triangle')}}
+async function arm(){try{ctx=ctx||new AudioContext();await ctx.resume();$('sound').hidden=ctx.state==='running'}catch{$('sound').hidden=false}}
+async function api(path,body){const r=await fetch('/obs/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({lease,...body}),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});const d=await r.json();if(!r.ok||!d.ok)throw Error('OBS receipt unavailable');return d}
+function clear(){stopTones();$('stage').hidden=true;job=null;finishing=false}
+async function finish(success){
+ if(!job||finishing)return;
+ finishing=true;const j=job;
+ try{await api('finish',{id:j.id,success});clear()}catch{if(!success){clear();return}finishing=false;if(performance.now()-j.started>(j.duration+15)*1000){clear();return}}
+}
+function start(next){
+ if(job||!ready()||!Object.hasOwn(durations,next.sku)||next.duration!==durations[next.sku]||!/^market:[a-f0-9-]{36}$/i.test(next.id||'')){if(next.id)api('finish',{id:next.id,success:false}).catch(()=>{});return}
+ job={...next,started:performance.now()};$('stage').dataset.effect=next.sku;$('name').textContent=titles[next.sku];$('who').textContent='Инициатор: @'+next.login;$('symbol').textContent=next.sku==='alarm'?'!':'≋';$('time').textContent=String(next.duration)+' сек.';$('stage').hidden=false;
+ try{playSound(next.sku)}catch{finish(false)}
+}
+async function poll(){
+ if(polling||!isObs||!/^[a-f0-9]{64}$/.test(token)||stopping)return;
+ polling=true;
+ try{
+  const d=await api('poll',{ready:ready()});serverReady=d.active===true;
+  if(job&&(!serverReady||!ready())){await finish(false)}
+  if(d.job)start(d.job);
+ }catch{serverReady=false;if(job)await finish(false)}
+ finally{polling=false;setTimeout(poll,ready()?5000:20000)}
+}
+function tick(){
+ if(job&&!finishing){
+  if(!ready()){finish(false)}
+  else{const remaining=Math.max(0,Math.ceil(job.duration-(performance.now()-job.started)/1000));$('time').textContent=remaining+' сек.';if(remaining===0)finish(true)}
+ }
+ setTimeout(tick,250);
+}
+function readiness(){if(!ready()&&job)finish(false)}
+let previewTimer=null;
+async function testEffect(sku){
+ if(!preview||!isObs)return;
+ await arm();if(ctx?.state!=='running')return;
+ clearTimeout(previewTimer);stopTones();$('stage').dataset.effect=sku;$('name').textContent=titles[sku];$('who').textContent='Локальный тест · без списания';$('symbol').textContent=sku==='alarm'?'!':'≋';$('time').textContent='Проверка OBS';$('stage').hidden=false;
+ try{playSound(sku)}catch{}
+ previewTimer=setTimeout(()=>{$('stage').hidden=true;stopTones()},sku==='alarm'?6000:durations[sku]*1000);
+}
+if(preview&&isObs){
+ $('preview-tools').hidden=false;$('sound').addEventListener('click',arm);
+ for(const sku of ['mint','diversion','alarm'])$('test-'+sku).addEventListener('click',()=>testEffect(sku));
+}else if(isObs&&/^[a-f0-9]{64}$/.test(token)){
+ // Fail closed until OBS confirms active/visible and streaming; scene toggle may be necessary on first load.
+ window.addEventListener('obsSourceActiveChanged',e=>{active=e.detail?.active===true;readiness()});
+ window.addEventListener('obsSourceVisibleChanged',e=>{visible=e.detail?.visible===true;readiness()});
+ window.addEventListener('obsStreamingStarted',()=>{streaming=true});
+ window.addEventListener('obsStreamingStopped',()=>{streaming=false;readiness()});
+ document.addEventListener('visibilitychange',readiness);
+ window.obsstudio.getStatus(s=>{streaming=s?.streaming===true});
+ $('sound').addEventListener('click',arm);arm();
+ poll();tick();
+}

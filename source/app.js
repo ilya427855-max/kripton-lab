@@ -16,64 +16,461 @@
 
     // 36 Каноничных Вех Сектора №36
     const ACHIEVEMENTS_36 = [
-        { id: 1, code: "KR-01", group: "COMMON", name: "Первая смена", desc: "Начать путь в комплексе Сектора №36.", reward: "+15 XP", check: u => u.xp >= 0 },
-        { id: 2, code: "KR-02", group: "COMMON", name: "Чистый синтез", desc: "Провести свой первый эксперимент в реакторе.", reward: "+20 XP", check: u => u.exp >= 1 },
-        { id: 3, code: "KR-03", group: "COMMON", name: "Контейнер дня", desc: "Разгерметизировать первую капсулу с сайта.", reward: "+25 XP", check: u => u.days >= 1 },
-        { id: 4, code: "KR-04", group: "COMMON", name: "Первое мурчание", desc: "Погладить или покормить лабораторного кота.", reward: "+15 XP", check: u => u.catActions >= 1 },
-        { id: 5, code: "KR-05", group: "COMMON", name: "Младший научный", desc: "Достичь 5-го ранга допуска (Инженер реактора).", reward: "+50 XP", check: u => u.level >= 5 },
-        { id: 6, code: "KR-06", group: "COMMON", name: "Непрерывная вахта", desc: "Провести 3 смены в лаборатории.", reward: "+30 XP", check: u => u.days >= 3 },
-        { id: 7, code: "KR-07", group: "COMMON", name: "Радиоизотоп", desc: "Заработать свой первый изотоп Kr-36.", reward: "+40 XP", check: u => u.isotopes >= 1 },
-        { id: 8, code: "KR-08", group: "COMMON", name: "Вклад в эфир", desc: "Отправить 50 активных сообщений в чат.", reward: "+35 XP", check: u => u.chat >= 50 },
-        { id: 9, code: "KR-09", group: "COMMON", name: "Старший состав", desc: "Получить 10-й ранг допуска (Ведущий физик).", reward: "+80 XP", check: u => u.level >= 10 },
-        { id: 10, code: "KR-10", group: "COMMON", name: "Недельный дежурный", desc: "Отстоять 7 смен в лаборатории.", reward: "+50 XP", check: u => u.days >= 7 },
-        { id: 11, code: "KR-11", group: "COMMON", name: "Клиент Синдиката", desc: "Приобрести любой товар на Чёрном рынке.", reward: "+45 XP", check: u => (u.title !== "" || u.badge !== "") },
-        { id: 12, code: "KR-12", group: "COMMON", name: "Доверенный лаборант", desc: "Накопить суммарно 5 изотопов Kr-36.", reward: "+60 XP", check: u => u.isotopes >= 5 },
-
-        { id: 13, code: "KR-13", group: "SECRET", name: "Защитный протокол", desc: "Пережить первую аварию реактора.", reward: "+30 XP", check: u => u.accidents >= 1 },
-        { id: 14, code: "KR-14", group: "SECRET", name: "Испытатель судьбы", desc: "Запустить реактор на катализаторе за 2 изотопа.", reward: "+40 XP", check: u => u.exp >= 5 },
-        { id: 15, code: "KR-15", group: "SECRET", name: "Ветеран инцидентов", desc: "Пережить 5 аварийных взрывов колбы.", reward: "+50 XP", check: u => u.accidents >= 5 },
-        { id: 16, code: "KR-16", group: "SECRET", name: "Повелитель плазмы", desc: "Провести 25 успешных синтезов в реакторе.", reward: "+75 XP", check: u => u.exp >= 25 },
-        { id: 17, code: "KR-17", group: "SECRET", name: "Главный снабженец", desc: "Покормить лабораторного кота 10 раз.", reward: "+45 XP", check: u => u.catActions >= 10 },
-        { id: 18, code: "KR-18", group: "SECRET", name: "Стальные нервы", desc: "Получить тактический «кусь» от кота.", reward: "+35 XP", check: u => u.chat >= 75 },
-        { id: 19, code: "KR-19", group: "SECRET", name: "Квантовое мурчание", desc: "Поймать овердрайв мурчания кота (+15 XP).", reward: "+50 XP", check: u => u.xp >= 1500 },
-        { id: 20, code: "KR-20", group: "SECRET", name: "Тайный тайник", desc: "Получить от кота выкаченный лапой Kr-36.", reward: "+60 XP", check: u => u.isotopes >= 2 },
-        { id: 21, code: "KR-21", group: "SECRET", name: "Архивариус Сектора", desc: "Изучить досье других лаборантов в чате.", reward: "+30 XP", check: u => u.chat >= 120 },
-        { id: 22, code: "KR-22", group: "SECRET", name: "Боевой режим", desc: "Присутствовать при боевой тревоге бункера.", reward: "+50 XP", check: u => u.exp >= 15 },
-        { id: 23, code: "KR-23", group: "SECRET", name: "Завсегдатай бункера", desc: "Провести 14 смен на вахте.", reward: "+80 XP", check: u => u.days >= 14 },
-        { id: 24, code: "KR-24", group: "SECRET", name: "Научный консультант", desc: "Достичь 15-го ранга допуска.", reward: "+120 XP", check: u => u.level >= 15 },
-        { id: 25, code: "KR-25", group: "SECRET", name: "Экипирован", desc: "Закрепить титул или значок в профиле.", reward: "+30 XP", check: u => u.title !== "" || u.badge !== "" },
-        { id: 26, code: "KR-26", group: "SECRET", name: "Спонсор смены", desc: "Раздать кофе лаборантам через Чёрный рынок.", reward: "+70 XP", check: u => u.isotopes >= 4 },
-        { id: 27, code: "KR-27", group: "SECRET", name: "Контрабандист", desc: "Приобрести статус «Контрабандист Ядра».", reward: "+100 XP", check: u => u.title.includes("Контрабандист") },
-        { id: 28, code: "KR-28", group: "SECRET", name: "Полный запас", desc: "Накопить единовременно 10 изотопов Kr-36.", reward: "+100 XP", check: u => u.isotopes >= 10 },
-
-        { id: 29, code: "KR-29", group: "SPECIAL", name: "Резонанс 36", desc: "Выбить число 36 при синтезе в реакторе.", reward: "+75 XP", isSecret: true, check: u => u.exp >= 36 },
-        { id: 30, code: "KR-30", group: "SPECIAL", name: "Абсолютный ноль", desc: "Пережить разрушительный взрыв реактора.", reward: "+60 XP", isSecret: true, check: u => u.accidents >= 3 },
-        { id: 31, code: "KR-31", group: "SPECIAL", name: "Золотой контейнер", desc: "Вскрыть капсулу дня с овердрайвом (+100 XP).", reward: "+100 XP", isSecret: true, check: u => u.isotopes >= 3 },
-        { id: 32, code: "KR-32", group: "SPECIAL", name: "Месяц на вахте", desc: "30 дней дежурства в комплексе.", reward: "+150 XP", isSecret: true, check: u => u.days >= 30 },
-        { id: 33, code: "KR-33", group: "SPECIAL", name: "Кошачья мята", desc: "Запустить рейв кота в OBS через Чёрный рынок.", reward: "+80 XP", isSecret: true, check: u => u.catActions >= 20 },
-        { id: 34, code: "KR-34", group: "SPECIAL", name: "Калибровщик Ядра", desc: "Набрать рекорд комбо в панели реактора под стримом.", reward: "+90 XP", isSecret: true, check: u => u.exp >= 30 },
-        { id: 35, code: "KR-35", group: "SPECIAL", name: "Ветеран Сингулярности", desc: "Провести 100 синтезов в реакторе.", reward: "+200 XP", isSecret: true, check: u => u.exp >= 100 },
-        { id: 36, code: "KR-36", group: "SPECIAL", name: "Верховный Архитектор", desc: "Достичь наивысшего 20-го ранга Сектора №36!", reward: "+500 XP", isSecret: true, check: u => u.level >= 20 }
-    ];
-
-    // Гардероб с проверкой условий
-    const TITLES_CONFIG = [
-        { name: "Стажёр", req: "Базовый допуск", canWear: u => true },
-        { name: "Лаборант", req: "Базовое звание из бота", canWear: u => true },
-        { name: "Следопыт бункера", req: "10 дней на вахте", canWear: u => u.days >= 10 },
-        { name: "Укротитель Плазмы", req: "25 опытов в реакторе", canWear: u => u.exp >= 25 },
-        { name: "Контрабандист Ядра", verifyWithBot:true, req: "Покупка на Рынке (5 Kr)", canWear: u => u.title.includes("Контрабандист") },
-        { name: "Создатель Вселенной", req: "Ранг 20 (Сингулярность)", canWear: u => u.level >= 20 },
-        { name: "Верховный Архитектор Сингулярности", req: "Ранг 20", canWear: u => u.level >= 20 }
-    ];
-
-    const BADGES_CONFIG = [
-        { name: "[Стажёр]", desc: "Базовый знак", canWear: u => true },
-        { name: "[🐾]", verifyWithBot:true, desc: "Друг Кота (15 действий)", canWear: u => u.catActions >= 15 },
-        { name: "[⚡]", desc: "Резонанс (Ранг 10+)", canWear: u => u.level >= 10 },
-        { name: "[☣️]", verifyWithBot:true, desc: "Синдикат (Покупка 4 Kr)", canWear: u => u.badge.includes("☣") }
-    ];
-
+  {
+    "id": 1,
+    "code": "KR-01",
+    "name": "Первая смена",
+    "desc": "Привязать Twitch ID",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 2,
+    "code": "KR-02",
+    "name": "Чистый синтез",
+    "desc": "Провести первый эксперимент",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 3,
+    "code": "KR-03",
+    "name": "Контейнер дня",
+    "desc": "Открыть первую капсулу",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 4,
+    "code": "KR-04",
+    "name": "Первое мурчание",
+    "desc": "Погладить или покормить кота",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 5,
+    "code": "KR-05",
+    "name": "Младший научный",
+    "desc": "Достичь 5-го уровня",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 6,
+    "code": "KR-06",
+    "name": "Непрерывная вахта",
+    "desc": "3 активных дня",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 7,
+    "code": "KR-07",
+    "name": "Радиоизотоп",
+    "desc": "Иметь хотя бы один Kr-36",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 8,
+    "code": "KR-08",
+    "name": "Вклад в эфир",
+    "desc": "50 подтверждённых начислений за чат",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 9,
+    "code": "KR-09",
+    "name": "Старший состав",
+    "desc": "Достичь 10-го уровня",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 10,
+    "code": "KR-10",
+    "name": "Недельный дежурный",
+    "desc": "7 активных дней",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 11,
+    "code": "KR-11",
+    "name": "Клиент Синдиката",
+    "desc": "Подтверждённая покупка",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 12,
+    "code": "KR-12",
+    "name": "Доверенный лаборант",
+    "desc": "Накопить 5 Kr-36 одновременно",
+    "available": true,
+    "group": "COMMON",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 13,
+    "code": "KR-13",
+    "name": "Защитный протокол",
+    "desc": "Пережить первую аварию реактора",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 14,
+    "code": "KR-14",
+    "name": "Испытатель судьбы",
+    "desc": "Провести 5 экспериментов (катализатор упразднён)",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 15,
+    "code": "KR-15",
+    "name": "Ветеран инцидентов",
+    "desc": "5 аварий реактора",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 16,
+    "code": "KR-16",
+    "name": "Повелитель плазмы",
+    "desc": "25 подтверждённых успешных экспериментов",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 17,
+    "code": "KR-17",
+    "name": "Главный снабженец",
+    "desc": "10 кормлений кота",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 18,
+    "code": "KR-18",
+    "name": "Стальные нервы",
+    "desc": "Получить настоящий кусь",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 19,
+    "code": "KR-19",
+    "name": "Квантовое мурчание",
+    "desc": "Получить редкий бонус мурчания",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 20,
+    "code": "KR-20",
+    "name": "Тайный тайник",
+    "desc": "Получить Kr-36 от кота",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 21,
+    "code": "KR-21",
+    "name": "Архивариус Сектора",
+    "desc": "10 открытых капсул",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 22,
+    "code": "KR-22",
+    "name": "Боевой режим",
+    "desc": "Подтверждённое завершение боевой тревоги",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 23,
+    "code": "KR-23",
+    "name": "Завсегдатай бункера",
+    "desc": "14 активных дней",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 24,
+    "code": "KR-24",
+    "name": "Научный консультант",
+    "desc": "Достичь 15-го уровня",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 25,
+    "code": "KR-25",
+    "name": "Экипирован",
+    "desc": "Экипировать титул или значок",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 26,
+    "code": "KR-26",
+    "name": "Спонсор смены",
+    "desc": "Купить кофе",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 27,
+    "code": "KR-27",
+    "name": "Контрабандист",
+    "desc": "Владеть титулом Контрабандист Ядра",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 28,
+    "code": "KR-28",
+    "name": "Полный запас",
+    "desc": "Накопить 10 Kr-36 одновременно",
+    "available": true,
+    "group": "SECRET",
+    "isSecret": false,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 29,
+    "code": "KR-29",
+    "name": "Резонанс 36",
+    "desc": "Абсолютный резонанс №36",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Титул «Хранитель резонанса №36»"
+  },
+  {
+    "id": 30,
+    "code": "KR-30",
+    "name": "Абсолютный ноль",
+    "desc": "Коллапс реактора",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 31,
+    "code": "KR-31",
+    "name": "Золотой контейнер",
+    "desc": "Золотая капсула V5",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Значок [★]"
+  },
+  {
+    "id": 32,
+    "code": "KR-32",
+    "name": "Месяц на вахте",
+    "desc": "30 активных дней",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 33,
+    "code": "KR-33",
+    "name": "Кошачья мята",
+    "desc": "Подтверждённое завершение нано-мяты",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 34,
+    "code": "KR-34",
+    "name": "Калибровщик Ядра",
+    "desc": "Подтверждённое комбо от 30 в архиве реактора",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 35,
+    "code": "KR-35",
+    "name": "Ветеран Сингулярности",
+    "desc": "100 успешных экспериментов",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  },
+  {
+    "id": 36,
+    "code": "KR-36",
+    "name": "Верховный Архитектор",
+    "desc": "Достичь 20-го уровня",
+    "available": true,
+    "group": "SPECIAL",
+    "isSecret": true,
+    "reward": "Постоянная веха"
+  }
+];
+const TITLES_CONFIG = [
+  {
+    "sku": "starter_title",
+    "slot": "title",
+    "name": "Стажёр",
+    "desc": "Базовый допуск"
+  },
+  {
+    "sku": "lab_title",
+    "slot": "title",
+    "name": "Лаборант",
+    "desc": "Базовый допуск"
+  },
+  {
+    "sku": "scout",
+    "slot": "title",
+    "name": "Следопыт бункера",
+    "desc": "10 активных дней"
+  },
+  {
+    "sku": "plasma",
+    "slot": "title",
+    "name": "Укротитель Плазмы",
+    "desc": "25 экспериментов"
+  },
+  {
+    "sku": "universe",
+    "slot": "title",
+    "name": "Создатель Вселенной",
+    "desc": "Достичь 20-го уровня"
+  },
+  {
+    "sku": "architect",
+    "slot": "title",
+    "name": "Верховный Архитектор Сингулярности",
+    "desc": "Достичь 20-го уровня"
+  },
+  {
+    "sku": "reactor_36",
+    "slot": "title",
+    "name": "Хранитель резонанса №36",
+    "desc": "Абсолютный резонанс №36"
+  },
+  {
+    "sku": "smuggler",
+    "slot": "title",
+    "name": "Контрабандист Ядра",
+    "desc": "Покупка · 5 Kr-36"
+  }
+];
+const BADGES_CONFIG = [
+  {
+    "sku": "starter_badge",
+    "slot": "badge",
+    "name": "[Стажёр]",
+    "desc": "Базовый знак"
+  },
+  {
+    "sku": "cat_friend",
+    "slot": "badge",
+    "name": "[🐾]",
+    "desc": "15 подтверждённых действий с котом"
+  },
+  {
+    "sku": "resonance",
+    "slot": "badge",
+    "name": "[⚡]",
+    "desc": "Достичь 10-го уровня"
+  },
+  {
+    "sku": "siren_legacy",
+    "slot": "badge",
+    "name": "Под Сирену",
+    "desc": "Сохранённый исторический значок"
+  },
+  {
+    "sku": "gold_container",
+    "slot": "badge",
+    "name": "[★]",
+    "desc": "Золотая капсула"
+  },
+  {
+    "sku": "syndicate",
+    "slot": "badge",
+    "name": "[☣️]",
+    "desc": "Покупка · 4 Kr-36"
+  },
+  {
+    "sku": "pulse",
+    "slot": "badge",
+    "name": "[✦]",
+    "desc": "Покупка · 15 Kr-36"
+  }
+];
 
 const guestProfile = () => ({
     username: 'Гость Лаборатории', level: 1, xp: 0, days: 0, chat: 0,
@@ -148,8 +545,15 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
             isotopes: safeNumber(cloudData.lab_isotopes ?? cloudData.isotopes),
             title: String(cloudData.lab_active_title ?? cloudData.title ?? ''),
             badge: String(cloudData.lab_active_badge ?? cloudData.badge ?? ''),
+            cosmetics: cloudData.cosmetics&&typeof cloudData.cosmetics==='object'?cloudData.cosmetics:{},
+            achievementReady:cloudData.achievement_ready===true,
+            achievementCodes:Array.isArray(cloudData.achievement_codes)?cloudData.achievement_codes:[],
+            legacyAchievements:Array.isArray(cloudData.legacy_achievements)?cloudData.legacy_achievements:[],
+            wardrobeOwned:Array.isArray(cloudData.wardrobe_owned)?cloudData.wardrobe_owned:[],
             catActions: (cloudData.lab_cat_actions ?? cloudData.catActions) == null ? null : safeNumber(cloudData.lab_cat_actions ?? cloudData.catActions),
             lastUpdated: safeNumber(cloudData.last_updated),
+            capsulesEnabled: cloudData.capsules_enabled===true,
+            capsuleEligible: cloudData.capsule_eligible===true,
             level: 1
         };
         userData.level = calcLevel(userData.xp);
@@ -183,6 +587,9 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
 
 function updateProfileUI() {
     textAt('p-username', userData.username);
+    const cosmetics=userData.cosmetics||{},profile=el('profile');
+    if(profile){for(const [key,value] of Object.entries({color:'neon',frame:'frame',pass:'pass',badge:'pulse'})){profile.dataset['kr'+key[0].toUpperCase()+key.slice(1)]=cosmetics[key]===value?value:'';}}
+    if(el('kr-artifact'))el('kr-artifact').hidden=cosmetics.artifact!=='artifact';
     if (el('username-input') && hasProfile && document.activeElement !== el('username-input')) el('username-input').value = normalizeUser(userData.username);
     const level = userData.level;
     const rankName = RANK_TITLES[level - 1] || 'Стажёр';
@@ -249,10 +656,7 @@ function achievementIcon(achievement) {
 }
 
 function getAchievementStatus(achievement) {
-    const eventNotPublished = [3,11,14,17,18,19,20,21,22,26,29,30,31,33,34].includes(achievement.id);
-    const missingCounter = (achievement.id === 4 && userData.catActions === null) || (achievement.id === 8 && userData.chat === null);
-    const unknown = hasProfile && (eventNotPublished || missingCounter);
-    return {unknown, unlocked:hasProfile && !unknown && achievement.check(userData)};
+    return {unlocked:hasProfile&&userData.achievementReady===true&&(userData.achievementCodes||[]).includes(achievement.code),unknown:hasProfile&&userData.achievementReady!==true};
 }
 function renderAchievements() {
     const container = el('achievements-container');
@@ -275,7 +679,7 @@ function renderAchievements() {
         const rarityClass = achievement.group === 'COMMON' ? 'r-общий' : achievement.group === 'SECRET' ? 'r-секретно' : 'r-папка';
         const card = document.createElement('article');
         card.className = `ach-card ${unlocked ? 'unlocked' : 'locked'}${hidden ? ' secret-locked' : ''}${unknown ? ' unknown' : ''}`;
-        card.innerHTML = `<div class="ach-top"><span class="ach-code">${achievement.code}</span><span class="rarity-pill ${rarityClass}">${rarity}</span></div><div class="ach-symbol">${achievementIcon(achievement)}</div><h3 class="ach-title">${name}</h3><p class="ach-desc">${description}</p><div class="ach-footer"><span class="ach-reward">${hidden ? '??? XP' : achievement.reward}</span><span class="ach-state">${unlocked ? 'Открыто' : unknown ? 'Нет данных' : hidden ? 'Секретно' : 'Заблокировано'}</span></div>`;
+        card.innerHTML = `<div class="ach-top"><span class="ach-code">${achievement.code}</span><span class="rarity-pill ${rarityClass}">${rarity}</span></div><div class="ach-symbol">${achievementIcon(achievement)}</div><h3 class="ach-title">${name}</h3><p class="ach-desc">${description}</p><div class="ach-footer"><span class="ach-reward">${hidden ? '???' : escapeHTML(achievement.reward)}</span><span class="ach-state">${unlocked ? 'Открыто' : unknown ? 'Нет данных' : !achievement.available ? 'На обслуживании' : hidden ? 'Секретно' : 'Заблокировано'}</span></div>`;
         fragment.append(card);
         visibleCount++;
     });
@@ -286,7 +690,15 @@ function renderAchievements() {
         empty.innerHTML = '<span class="eyebrow">АРХИВ / НЕТ СОВПАДЕНИЙ</span><h3>Здесь пока тихо</h3><p>Попробуйте другой запрос или переключите фильтры. Открытые вехи появятся после загрузки профиля.</p>';
         container.append(empty);
     }
-    textAt('stat-ach', `${unlockedCount} / 36`);
+    textAt('stat-ach',hasProfile&&userData.achievementReady!==true?'— / 36':`${unlockedCount} / 36`);
+    const archive=el('legacy-achievement-list');
+    if(archive){
+      archive.replaceChildren();
+      const old=hasProfile?userData.legacyAchievements||[]:[];
+      textAt('legacy-achievement-count',String(old.length));
+      for(const id of old){const tag=document.createElement('span');tag.className='legacy-achievement';tag.textContent=id;archive.append(tag);}
+      if(!old.length){const p=document.createElement('p');p.textContent=hasProfile?'Архивных записей нет.':'Загрузите досье.';archive.append(p);}
+    }
     textAt('achievements-count', String(visibleCount).padStart(2, '0'));
 }
 
@@ -300,15 +712,15 @@ function renderWardrobe() {
         if (!container) return;
         const fragment = document.createDocumentFragment();
         group.config.forEach(item => {
-            const unlocked = hasProfile && item.canWear(userData);
-            const verify = hasProfile && !unlocked && item.verifyWithBot;
+            const unlocked = hasProfile && (userData.wardrobeOwned||[]).some(x=>x.sku===item.sku);
+            const verify = hasProfile && !unlocked && userData.achievementReady!==true;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = `cosmetic-card ${unlocked ? 'unlocked' : verify ? 'verify' : 'locked'}`;
             button.disabled = !unlocked && !verify;
-            button.innerHTML = `<span class="cosmetic-info"><span class="c-name">${escapeHTML(item.name)}</span><span class="c-source">${escapeHTML(item.req || item.desc)}${verify ? ' · Допуск проверит бот' : ''}</span></span><span class="cosmetic-action">${unlocked ? group.action + ' ↗' : verify ? 'Проверить' : 'Закрыто'}</span>`;
-            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Скопировать команду' : 'Заблокировано'}`);
-            button.addEventListener('click', () => copyCmd(group.command + item.name));
+            button.innerHTML = `<span class="cosmetic-info"><span class="c-name">${escapeHTML(item.name)}</span><span class="c-source">${escapeHTML(item.desc)}${verify ? ' · Проверь инвентарь' : ''}</span></span><span class="cosmetic-action">${unlocked ? group.action + ' ↗' : verify ? 'Проверить' : 'Закрыто'}</span>`;
+            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Открыть инвентарь' : 'Заблокировано'}`);
+            button.addEventListener('click', () => location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule#inventory'));
             fragment.append(button);
         });
         container.replaceChildren(fragment);
@@ -353,22 +765,48 @@ async function loadLeaderboard() {
     } finally { clearTimeout(timeout); }
 }
 
-// During migration no browser-side capsule creation or balance writes are allowed.
+// Server-issued daily capsule; the nickname is public, redemption requires the linked Twitch identity.
+let capsuleSeq=0,capsuleCommand='',capsuleLogin='';
 function checkCapsuleAvailability() {
-    const button = el('capsule-btn');
-    if (!button) return;
-    button.disabled = true;
-    button.textContent = 'Капсулы на обслуживании';
-    textAt('capsule-status-desc', 'Капсулы вернутся после подключения безопасной выдачи через D1 и бота V4.');
+    const button=el('capsule-btn'),fallback=el('capsule-code-btn');if(!button)return;
+    const available=hasProfile&&userData.capsulesEnabled===true&&userData.capsuleEligible===true;
+    button.disabled=false;button.textContent='Открыть капсулу';
+    if(fallback)fallback.disabled=!available;
+    textAt('capsule-status-desc','Одна капсула, 12 исходов. 65% риска потери XP. Доступ с 250 XP; войдите через Twitch или используйте резервный код.');
+    if(capsuleLogin&&(!hasProfile||normalizeUser(userData.username)!==capsuleLogin))closeCapsuleModal();
 }
-function openCapsuleModal() {
-    copyToast('Капсулы временно отключены: идёт переход на D1.');
+function openCapsuleTerminal(){window.location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule');}
+async function openCapsuleModal() {
+    if(!hasProfile||!userData.capsulesEnabled||!userData.capsuleEligible)return;
+    const login=normalizeUser(userData.username),seq=++capsuleSeq;
+    capsuleLogin=login;capsuleCommand='';
+    const modal=el('capsule-modal'),button=el('capsule-copy-btn');if(!modal||!button)return;
+    button.disabled=true;modal.dataset.state='loading';
+    textAt('modal-code-display','ПОДКЛЮЧЕНИЕ…');textAt('modal-cmd-text','Ожидание кода…');
+    if(typeof window.showModal==='function')window.showModal('capsule-modal');
+    else{modal.hidden=false;modal.style.display='flex';}
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+        const r=await fetch(PUBLIC_API+'capsule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login}),credentials:'omit',cache:'no-store',signal:controller.signal});
+        const data=await r.json();
+        if(seq!==capsuleSeq||!hasProfile||normalizeUser(userData.username)!==login)return;
+        if(!r.ok||data.version!=='4-capsule'||data.source!=='d1')throw Error('Сервер капсул недоступен');
+        if(!data.ok){
+            const messages={already_claimed:'Капсула уже получена сегодня',identity_pending:'Требуется привязка Twitch ID',maintenance:'Капсулы на обслуживании',maintenance_or_retry:'Повторите запрос позже',excluded:'Служебный аккаунт'};
+            throw Error(messages[data.status]||'Код не выдан');
+        }
+        if(data.login!==login||!/^KRP-[A-F0-9]{8}$/.test(data.code)||!Number.isSafeInteger(data.expires_at)||data.expires_at<=Date.now()/1000)throw Error('Некорректный ответ');
+        capsuleCommand='!код '+data.code+' риск';modal.dataset.state='success';
+        textAt('modal-code-display',data.code);textAt('modal-cmd-text',capsuleCommand);button.disabled=false;
+    }catch(e){if(seq===capsuleSeq){modal.dataset.state='error';textAt('modal-code-display',e.name==='AbortError'?'Время ожидания истекло':e.message||'Ошибка сервера');textAt('modal-cmd-text','Попробуйте позже');button.disabled=true}}
+    finally{clearTimeout(timeout)}
 }
 function closeCapsuleModal() {
-    if (typeof window.hideModal === 'function') window.hideModal('capsule-modal');
-    else if (el('capsule-modal')) { el('capsule-modal').style.display = 'none'; el('capsule-modal').setAttribute('aria-hidden', 'true'); }
+    capsuleSeq++;capsuleCommand='';capsuleLogin='';
+    if(typeof window.hideModal==='function')window.hideModal('capsule-modal');
+    else if(el('capsule-modal')){el('capsule-modal').hidden=true;el('capsule-modal').style.display='none';}
 }
-function copyModalCode() { copyToast('Выдача кодов временно отключена.'); }
+function copyModalCode(){if(capsuleCommand)copyCmd(capsuleCommand);}
 
 async function copyCmd(command) {
     const value = String(command || '').trim();
@@ -508,7 +946,7 @@ window.kripton = Object.freeze({
                 id:achievement.id, code:achievement.code, group:achievement.group,
                 name:secret ? 'Засекреченный протокол' : achievement.name,
                 description:secret ? 'Условие скрыто. Особый протокол станет известен после открытия вехи.' : achievement.desc,
-                reward:secret ? '??? XP' : achievement.reward,
+                reward:secret ? '???' : achievement.reward,
                 unlocked, secret, unknown
             };
         });

@@ -85,7 +85,7 @@ async function refresh(){
  const failure=results.find(r=>r.status==='rejected');if(failure)status('Часть данных недоступна: '+failure.reason.message);
 }
 async function initialize(){
- try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();bulkControls();await refresh();await Promise.allSettled([loadIdentities(),loadViewers(0)])}
+ try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();bulkControls();await refresh();await Promise.allSettled([loadIdentities(),loadViewers(0),loadObs()])}
  catch(e){loginUI();status(e.message==='Требуется вход'?'':e.message)}
 }
 async function sendPending(){
@@ -242,5 +242,32 @@ $('bulk-link').addEventListener('click',async()=>{
  }
  bulkBusy=false;bulkControls();await Promise.allSettled([loadIdentities(),loadViewers(viewerPage)]);
 });
+
+
+let obsBusy=false;
+const obsStatusNames={queued:'В очереди',running:'Воспроизводится',delivered:'Выполнено',refund_pending:'Ожидает возврата',refunded:'Возврат'};
+async function loadObs(){
+ if(!authenticated)return;
+ try{
+  const d=await api('/api/v5/obs');
+  if(!authenticated)return;
+  $('obs-info').textContent=!d.installed?'Модуль OBS ещё не установлен.':(d.enabled?'Разрешено':'Отключено')+' · '+(d.secret_ready?'Ключ задан':'Нет ключа')+' · '+(d.connected?'Источник отвечает':'Нет связи')+' · '+(d.live?'Twitch в эфире':'Эфир не подтверждён')+' · '+(d.ready?'Приём покупок открыт':'Приём закрыт');
+  $('obs-enable').disabled=obsBusy||!d.installed||!d.secret_ready||d.enabled;
+  $('obs-stop').disabled=obsBusy||!d.installed||!d.enabled;
+  $('obs-counts').textContent=d.installed?'В очереди: '+(d.counts?.queued||0)+' · Выполнено: '+(d.counts?.delivered||0)+' · Возвращено: '+(d.counts?.refunded||0)+' · Ожидают возврата: '+(d.counts?.refund_pending||0):'';
+  const recent=$('obs-recent');recent.replaceChildren();
+  for(const item of d.recent||[]){const e=document.createElement('p');e.className='entry';e.textContent='@'+item.login+' · '+({mint:'Нано-мята',diversion:'Диверсия',alarm:'Тревога'}[item.sku]||item.sku)+' · '+item.price+' Kr · '+(obsStatusNames[item.status]||item.status);recent.append(e)}
+ }catch(e){$('obs-info').textContent=e.message;$('obs-enable').disabled=true;$('obs-stop').disabled=true}
+}
+async function setObs(enabled){
+ if(!authenticated||obsBusy)return;
+ if(!confirm(enabled?'Подтверждаете, что источник OBS и звук проверены? Разрешить эффекты?':'Отключить покупки эффектов и вернуть незавершённые резервы?'))return;
+ obsBusy=true;$('obs-enable').disabled=true;$('obs-stop').disabled=true;
+ try{await api('/api/v5/obs/switch','POST',{enabled,confirmed:true})}catch(e){status(e.message)}
+ finally{obsBusy=false;await loadObs()}
+}
+$('obs-refresh').addEventListener('click',loadObs);
+$('obs-enable').addEventListener('click',()=>setObs(true));
+$('obs-stop').addEventListener('click',()=>setObs(false));
 
 controls();initialize();

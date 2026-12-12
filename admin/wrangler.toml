@@ -13,5 +13,8 @@ database_id = "1786e042-2fcd-407c-82b9-e9b2102a9ab8"
 migrations_dir = "migrations"
 [[rules]]
 type = "Text"
-globs = ["**/*.html", "**/*.css", "**/admin-client.txt"]
+globs = ["**/*.html", "**/*.css", "**/admin-client.txt", "**/capsule-client.txt", "**/obs-client.txt"]
 fallthrough = true
+
+[triggers]
+crons = ["* * * * *"]

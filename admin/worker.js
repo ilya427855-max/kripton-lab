@@ -1,3 +1,7 @@
+import { obsV5, sweepObs, ownerObs } from './obs-v5.js';
+import { publicCosmetics, publicMilestones } from './market-v5.js';
+import { playerV4, isPlayerCallback } from './player-v4.js';
+import { capsuleStatus, issueCapsule } from './capsule-v4.js';
 import { identityV4 } from './identity-v4.js';
 import { botV4 } from './bot-v4.js';
 import HTML from './admin.html';
@@ -139,6 +143,15 @@ async function publicV4(req,env,u){
  if(u.origin!==env.ADMIN_ORIGIN)return send({error:'Неверный адрес'},403);
  const origin=req.headers.get('Origin');
  if(origin&&origin!==SITE_ORIGIN)return send({error:'Неверный источник'},403);
+ if(u.pathname==='/public/v4/capsule'){
+  const cors={'Vary':'Origin','Cache-Control':'no-store','Access-Control-Allow-Origin':SITE_ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
+  const capsuleSend=(data,status=200)=>response(JSON.stringify({version:'4-capsule',source:'d1',...data}),'application/json; charset=utf-8',status,cors);
+  if(origin!==SITE_ORIGIN)return send({error:'Неверный источник'},403);
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,...cors}});
+  if(req.method!=='POST')return capsuleSend({error:'Метод не поддерживается'},405);
+  if(!env.DB)return capsuleSend({error:'D1 недоступна'},503);
+  try{return await issueCapsule(env.DB,await readBody(req),capsuleSend)}catch{return capsuleSend({error:'D1 временно недоступна'},503)}
+ }
  if(req.method!=='GET')return send({error:'Только чтение'},405);
  if(!env.DB)return send({error:'D1 недоступна'},503);
  try{
@@ -146,15 +159,18 @@ async function publicV4(req,env,u){
   if(path==='/public/v4/status'){
    const s=await db.prepare('SELECT mode FROM kr36_v4_state WHERE id=1').first();
    if(!s)return send({error:'Экономика не создана'},503);
-   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:false,bot_connected:false});
+   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:(await capsuleStatus(db)).can_capsule,bot_connected:false});
   }
   if(path==='/public/v4/profile'){
    const login=u.searchParams.get('login');
    if(!loginPattern.test(login||''))return send({error:'Некорректный Twitch-ник'},400);
-   const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
+   const rows=(await db.prepare(`SELECT p.profile_id,CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
     b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
     COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
-    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions
+    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions,
+    p.identity_kind,
+    (SELECT COUNT(*) FROM kr36_v4_ledger l WHERE l.profile_id=p.profile_id AND l.kind IN ('cat_pet','cat_feed','cat_bite')) cat_since_migration,
+    CASE WHEN i.source_key IS NULL AND p.source_key LIKE 'twitch:%' THEN 1 ELSE 0 END new_account
     FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
     JOIN kr36_v4_state s ON s.id=1
     LEFT JOIN kr36_import_users i ON i.snapshot_id=s.snapshot_id AND i.source_key=p.source_key
@@ -162,7 +178,7 @@ async function publicV4(req,env,u){
    if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
    if(!rows.length)return send(null);
    const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:counter(r.catActions)});
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,cosmetics:await publicCosmetics(db,r.profile_id),...await publicMilestones(db,r.profile_id),capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
   }
   if(path==='/public/v4/leaderboard'){
    const result=await db.prepare(`WITH candidates AS (
@@ -173,7 +189,7 @@ async function publicV4(req,env,u){
    SELECT login AS user,xp,isotopes FROM candidates
    WHERE length(login) BETWEEN 3 AND 25 AND login NOT GLOB '*[^a-z0-9_]*'
    GROUP BY login HAVING COUNT(*)=1 AND MAX(xp)>0 AND login<>'kriptonilya36'
-   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0
+   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0 AND login NOT IN ('wizebot','nightbot','streamelements','streamlabs','moobot','fossabot')
    ORDER BY xp DESC,login ASC LIMIT 10`).bind(env.TWITCH_OWNER_ID||'').all();
    return send({version:'4-public',source:'d1',items:(result.results||[]).map(r=>({user:r.user,xp:r.xp,isotopes:r.isotopes}))});
   }
@@ -182,6 +198,7 @@ async function publicV4(req,env,u){
 }
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
+ if(p==='/obs'||p.startsWith('/obs/'))return obsV5(req,env,u,{json,response,readBody});
  if(p.startsWith('/bot/v4/'))return botV4(req,env,u,{json,readBody});
  if(p.startsWith('/public/v4/'))return publicV4(req,env,u);
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
@@ -190,6 +207,7 @@ async function handle(req,env){
  if(!config(env))return json({error:'Админка ещё не настроена владельцем'},503);
  if(u.origin!==env.ADMIN_ORIGIN)return json({error:'Неверный адрес'},403);
  if(m==='POST'&&req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
+ if(p==='/capsule'||p.startsWith('/capsule/')||isPlayerCallback(u))return playerV4(req,env,u,{json,response,redirect,cookie,cookies,random,hash,readBody,now});
  if(m==='GET'&&p==='/auth/login'){
   const state=random(),url=new URL('https://id.twitch.tv/oauth2/authorize');
   url.search=new URLSearchParams({client_id:env.TWITCH_CLIENT_ID,redirect_uri:env.ADMIN_ORIGIN+'/auth/callback',response_type:'code',scope:'',state,force_verify:'true'}).toString();
@@ -214,6 +232,7 @@ async function handle(req,env){
  }
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
+ if(p==='/api/v5/obs'||p==='/api/v5/obs/switch')return ownerObs(req,env,u,{json,readBody});
  if(p==='/api/v4/identities'||p.startsWith('/api/v4/identity/'))return identityV4(req,env,u,s,{json,readBody});
  if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history','/api/v4/viewers'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
@@ -226,4 +245,4 @@ async function handle(req,env){
  if(m==='POST'&&p==='/api/rewards/cancel'){const b=await readBody(req);if(!b||typeof b.id!=='string'||!idPattern.test(b.id))return json({error:'Некорректная операция'},400);const r=await env.DB.prepare("UPDATE rewards SET status='cancelled',cancelled_at=? WHERE id=? AND owner_id=? AND status='pending'").bind(now(),b.id,s.owner_id).run();return r.meta.changes===1?json({ok:true}):json({error:'Операция не найдена или уже отменена'},409);}
  return json({error:'Не найдено'},404);
 }
-export default {async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}}};
+export default {async fetch(req,env){try{return await handle(req,env)}catch{return json({error:'Сервис временно недоступен'},503)}},async scheduled(event,env,ctx){ctx.waitUntil(sweepObs(env.DB))}};

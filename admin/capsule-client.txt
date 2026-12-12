@@ -1,0 +1,102 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let busy=false,me=null;
+const fmt=x=>Number(x).toLocaleString('ru-RU');
+const signed=x=>(x>0?'+':'')+fmt(x);
+const names={"CAPSULE_COLLAPSE":"Разрушение капсулы","CAPSULE_ACCIDENT":"Критическая авария","CAPSULE_LEAK":"Радиоактивная утечка","CAPSULE_BREACH":"Разгерметизация","CAPSULE_UNSTABLE":"Нестабильность","CAPSULE_EMPTY":"Пустая капсула","CAPSULE_RESIDUE":"Остаточная энергия","CAPSULE_SYNTHESIS":"Успешный синтез","CAPSULE_ISOTOPE":"Редкий изотоп","CAPSULE_ANOMALY":"Аномальный образец","CAPSULE_GOLD":"Золотая капсула","CAPSULE_SINGULARITY":"Сингулярность KR36"};
+function controls(){
+ $('risk-preview').textContent=me?.xp!=null?'Максимальная потеря с вашим балансом: '+fmt(Math.min(me.xp,160))+' XP / '+fmt(Math.min(me.isotopes,2))+' Kr-36. Доступ с 250 XP.':'Доступ с 250 XP.';
+ $('open').disabled=busy||me?.status!=='ready'||!$('risk-confirm').checked;
+}
+$('risk-confirm').addEventListener('change',controls);
+const messages={rank_required:'Доступ откроется с 250 XP (уровень 3).',maintenance:'Капсулы пока на обслуживании.',identity_pending:'Ваш Twitch ID не привязан к профилю. Обратитесь к владельцу.',already_claimed:'Сегодняшняя капсула уже открыта.',retry:'Результат пока не подтверждён. Повторите запрос.',maintenance_or_retry:'Повторите запрос после проверки.',balance_limit:'Достигнут предел баланса.',excluded:'Служебный аккаунт не участвует.'};
+async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok){const e=Error(d.error||'Ошибка сервера');e.status=r.status;throw e}return d}
+function backLink(login){const u=new URL('https://ilya427855-max.github.io/kripton-lab/');if(login)u.searchParams.set('u',login);return u.href}
+function reveal(r){if(!r||!Number.isSafeInteger(r.xp_delta)||!Number.isSafeInteger(r.isotopes_delta))return;
+ $('result').hidden=false;$('protocols').hidden=true;$('open').disabled=true;
+ const rare=['CAPSULE_GOLD','CAPSULE_SINGULARITY'].includes(r.outcome),loss=r.xp_delta<0||r.isotopes_delta<0,failure=['CAPSULE_COLLAPSE','CAPSULE_ACCIDENT','CAPSULE_LEAK'].includes(r.outcome);
+ $('chamber').dataset.phase=loss?'failure':rare?'overdrive':'reveal';$('phase').textContent=failure?'АВАРИЯ РЕАКТОРА':loss?'УТЕЧКА ЭНЕРГИИ':rare?'ПРОРЫВ':'СИНТЕЗ ЗАВЕРШЁН';
+ $('result').dataset.loss=String(loss);
+ $('rarity').textContent=names[r.outcome]||'Результат синтеза';
+ $('reward').textContent=signed(r.xp_delta)+' XP · '+signed(r.isotopes_delta)+' Kr-36';
+ $('receipt').textContent='Баланс после операции: '+fmt(r.xp??r.xp_after)+' XP · '+fmt(r.isotopes??r.isotopes_after)+' Kr-36';
+ $('result-back').href=backLink(me?.login);
+}
+async function load(){
+ try{me=await api('/capsule/me');$('sign-in').hidden=true;$('lab').hidden=false;$('login').textContent='@'+me.login;$('back').href=backLink(me.login);
+ $('experiment-consent').checked=me.experiment_consent===true;$('save-consent').disabled=me.status==='identity_pending';$('consent-status').textContent=me.experiment_consent?'Допуск активен.':'Допуск выключен.';
+ $('balance').textContent=me.xp==null?'Профиль не найден':fmt(me.xp)+' XP · '+fmt(me.isotopes)+' Kr-36';
+ $('message').textContent=me.status==='ready'?'Система готова. Подтвердите риск и откройте капсулу.':messages[me.status]||'Капсула недоступна.';
+ $('choices').disabled=me.status!=='ready'||busy;controls();
+ if(me.status==='already_claimed'&&me.receipt)reveal(me.receipt);
+ else if(me.status==='ready'){$('result').hidden=true;$('protocols').hidden=false;}
+ await loadMarket();
+ }catch(e){me=null;$('lab').hidden=true;$('sign-in').hidden=false;$('login-status').textContent=e.status===401?'Подтвердите аккаунт Twitch, чтобы открыть свою капсулу.':e.message;}
+}
+$('protocols').addEventListener('submit',async e=>{e.preventDefault();if(busy||me?.status!=='ready'||!$('risk-confirm').checked)return;const protocol='classic';
+ busy=true;$('open').disabled=true;$('choices').disabled=true;$('logout').disabled=true;$('chamber').dataset.phase='opening';$('phase').textContent='СИНТЕЗ / ПРОВЕРКА D1';$('message').textContent='Фиксируем награду на сервере…';
+ try{const r=await api('/capsule/open',{protocol,confirmed_risk:true});if(r.ok&&r.status==='applied'){await new Promise(resolve=>setTimeout(resolve,850));reveal(r);$('balance').textContent=fmt(r.xp)+' XP · '+fmt(r.isotopes)+' Kr-36';$('message').textContent=r.xp_delta<0||r.isotopes_delta<0?'Потери зафиксированы.':'Результат сохранён.';me.status='already_claimed'}
+ else if(r.status==='already_claimed'&&r.receipt){reveal(r.receipt);me.status='already_claimed';$('message').textContent=messages.already_claimed}
+ else{$('message').textContent=messages[r.status]||r.error||'Результат не подтверждён.';$('chamber').dataset.phase='idle';$('phase').textContent='ПРОВЕРКА';}
+ }catch(e){$('message').textContent='Ответ не подтверждён. Проверяем квитанцию…';$('chamber').dataset.phase='idle';}
+ finally{busy=false;$('logout').disabled=false;$('risk-confirm').checked=false;if(me?.status!=='already_claimed')await load();else await loadMarket()}
+});
+$('logout').addEventListener('click',async()=>{if(busy)return;try{await api('/capsule/logout',{});location.assign('/capsule')}catch(e){$('message').textContent=e.message}});
+$('save-consent').addEventListener('click',async()=>{if(busy||!me)return;$('save-consent').disabled=true;try{const d=await api('/capsule/consent',{enabled:$('experiment-consent').checked,version:5});me.experiment_consent=d.experiment_consent;$('consent-status').textContent=d.experiment_consent?'Допуск активен.':'Допуск выключен.'}catch(e){$('consent-status').textContent=e.message;$('experiment-consent').checked=me.experiment_consent===true}finally{$('save-consent').disabled=false}});
+let marketData=null,marketBusy=false,marketSeq=0;
+const marketMsg={obs_offline:'Эффекты недоступны: эфир или OBS не подключён.',obs_busy:'Эфир занят или достигнут лимит. Повторите позже.',maintenance:'Рынок на обслуживании.',identity_pending:'Требуется привязка Twitch ID.',excluded:'Служебный аккаунт не участвует.',insufficient_isotopes:'Недостаточно Kr-36.',already_owned:'Предмет уже в инвентаре.',coffee_active:'Кофе уже активен или куплен сегодня.',unavailable:'Товар пока недоступен.',price_changed:'Цена изменилась. Проверьте каталог.',retry:'Операция не подтверждена. Проверяем каталог.',not_owned:'Предмет не принадлежит аккаунту.'};
+const effectStatus={queued:'В очереди · Kr-36 зарезервированы',running:'Воспроизводится',delivered:'Выполнено',refund_pending:'Ожидает возврата',refunded:'Kr-36 возвращены'};
+const effectTitles={mint:'Нано-мята',diversion:'Звуковая диверсия',alarm:'Боевая тревога'};
+const slotNames={title:'Звание',badge:'Значок',color:'Цвет ника',frame:'Рамка',pass:'Пропуск',artifact:'Артефакт',coffee:'Усилитель',effect:'Эфир'};
+function node(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function renderMarket(){
+ const host=$('market-items'),inv=$('inventory-items');host.replaceChildren();inv.replaceChildren();
+ if(!marketData)return;
+ const filter=$('market-filter').value;
+ for(const i of marketData.items||[]){
+  const owned=i.owned===1,cosmetic=!['coffee','effect'].includes(i.slot);
+  if(i.price>0&&(filter==='all'||filter===i.slot||filter==='cosmetic'&&cosmetic)){
+   const card=node('article',null,'market-product');card.append(node('p',slotNames[i.slot]||i.slot,'eyebrow'),node('h3',i.name),node('p',i.description),node('strong',fmt(i.price)+' Kr-36','price'));
+   const button=node('button',owned?'В инвентаре':!i.available?(i.slot==='effect'?'Эфир недоступен / занят':'Недоступно'):i.slot==='coffee'&&!marketData.coffee_available?'Кофе уже активен / куплен':'Купить');button.type='button';
+   button.disabled=marketBusy||busy||!marketData.can_market||owned||!i.available||marketData.isotopes<i.price||i.slot==='coffee'&&!marketData.coffee_available;
+   button.addEventListener('click',()=>purchase(i));card.append(button);host.append(card);
+  }
+  if(owned&&cosmetic){
+   const card=node('article',null,'market-product owned');card.append(node('p',slotNames[i.slot]||i.slot,'eyebrow'),node('h3',i.name),node('p',i.source==='legacy'?'Восстановлено из старого архива':i.source==='earned'?'Заработано: '+i.description:i.description));
+   const button=node('button',i.equipped===1?'Снять':'Надеть');button.type='button';button.disabled=marketBusy||busy||!marketData.can_market;button.addEventListener('click',()=>equip(i));card.append(button);inv.append(card);
+  }
+ }
+ if(!inv.children.length)inv.append(node('p','Инвентарь пока пуст.'));
+ if(!host.children.length)host.append(node('p','Нет товаров в этой категории.'));
+ $('market-balance').textContent=marketData.isotopes==null?'Баланс —':fmt(marketData.isotopes)+' Kr-36';
+ $('coffee-status').textContent='Кофе: '+fmt(marketData.coffee_charges||0)+' / 10 зарядов';
+ $('obs-status').textContent=marketData.obs_available?'Эфир готов к эффектам.':marketData.obs_ready?'Эфир занят или достигнут лимит.':'Эффекты эфира отключены.';
+ const jobs=$('obs-jobs');jobs.replaceChildren();for(const j of marketData.obs_jobs||[]){jobs.append(node('p',(effectTitles[j.sku]||j.sku)+' · '+j.price+' Kr-36 · '+(effectStatus[j.status]||j.status)));}if(!jobs.children.length)jobs.append(node('p','Пока нет операций.'));
+}
+async function loadMarket(){
+ const seq=++marketSeq;
+ try{const data=await api('/capsule/market');if(seq!==marketSeq)return;marketData=data;
+ $('market-status').textContent=data.status==='ready'?'Выберите товар. Покупка подтверждается отдельно.':marketMsg[data.status]||'Рынок недоступен.';
+ if(me&&Number.isSafeInteger(data.isotopes)){$('balance').textContent=fmt(data.xp)+' XP · '+fmt(data.isotopes)+' Kr-36';me.xp=data.xp;me.isotopes=data.isotopes;controls()}
+ renderMarket()}catch(e){if(seq===marketSeq){marketData=null;renderMarket();$('market-status').textContent=e.message}}
+}
+async function purchase(i){
+ if(marketBusy||busy||!marketData?.can_market||i.owned===1||!i.available)return;
+ if(!confirm(i.slot==='effect'?'Запустить «'+i.name+'»? Резерв '+i.price+' Kr-36; при сбое будет возврат.':'Купить «'+i.name+'» за '+i.price+' Kr-36?'))return;
+ marketBusy=true;busy=true;renderMarket();controls();let message='';
+ try{const d=await api('/capsule/buy',{id:crypto.randomUUID(),sku:i.sku,price:i.price});message=d.ok?(i.slot==='effect'?(effectStatus[d.status]||'Эффект принят'):'Покупка подтверждена: '+i.name):marketMsg[d.status]||'Покупка не подтверждена.'}
+ catch(e){message='Ответ не подтверждён: '+e.message+'. Проверяем инвентарь.'}
+ finally{marketBusy=false;busy=false;await loadMarket();controls();$('market-status').textContent=message}
+}
+async function equip(i){
+ if(marketBusy||busy||!marketData?.can_market||i.owned!==1)return;
+ marketBusy=true;busy=true;renderMarket();controls();let message='';
+ try{const d=await api('/capsule/equip',{slot:i.slot,sku:i.equipped===1?null:i.sku});message=d.ok?'Экипировка сохранена.':marketMsg[d.status]||'Изменение не подтверждено.'}
+ catch(e){message=e.message}
+ finally{marketBusy=false;busy=false;await loadMarket();controls();$('market-status').textContent=message}
+}
+$('market-filter').addEventListener('change',renderMarket);
+$('market-refresh').addEventListener('click',()=>{if(!busy)loadMarket()});
+
+setInterval(()=>{if(!busy&&me&&(marketData?.obs_jobs||[]).some(j=>['queued','running','refund_pending'].includes(j.status)))loadMarket()},10000);
+load();
