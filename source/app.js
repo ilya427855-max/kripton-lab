@@ -362,7 +362,7 @@ function checkCapsuleAvailability() {
     const available=hasProfile&&userData.capsulesEnabled===true&&userData.capsuleEligible===true;
     button.disabled=false;button.textContent='Открыть капсулу';
     if(fallback)fallback.disabled=!available;
-    textAt('capsule-status-desc','Три рискованных протокола синтеза. Шанс потери XP: 55%, 65% или 75%. Войдите через Twitch; резервный код использует Овердрайв.');
+    textAt('capsule-status-desc','Одна капсула, 12 исходов. 65% риска потери XP. Доступ с 250 XP; войдите через Twitch или используйте резервный код.');
     if(capsuleLogin&&(!hasProfile||normalizeUser(userData.username)!==capsuleLogin))closeCapsuleModal();
 }
 function openCapsuleTerminal(){window.location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule');}
