@@ -1,3 +1,4 @@
+import { capsuleStatus, issueCapsule } from './capsule-v4.js';
 import { identityV4 } from './identity-v4.js';
 import { botV4 } from './bot-v4.js';
 import HTML from './admin.html';
@@ -139,6 +140,15 @@ async function publicV4(req,env,u){
  if(u.origin!==env.ADMIN_ORIGIN)return send({error:'Неверный адрес'},403);
  const origin=req.headers.get('Origin');
  if(origin&&origin!==SITE_ORIGIN)return send({error:'Неверный источник'},403);
+ if(u.pathname==='/public/v4/capsule'){
+  const cors={'Vary':'Origin','Cache-Control':'no-store','Access-Control-Allow-Origin':SITE_ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
+  const capsuleSend=(data,status=200)=>response(JSON.stringify({version:'4-capsule',source:'d1',...data}),'application/json; charset=utf-8',status,cors);
+  if(origin!==SITE_ORIGIN)return send({error:'Неверный источник'},403);
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,...cors}});
+  if(req.method!=='POST')return capsuleSend({error:'Метод не поддерживается'},405);
+  if(!env.DB)return capsuleSend({error:'D1 недоступна'},503);
+  try{return await issueCapsule(env.DB,await readBody(req),capsuleSend)}catch{return capsuleSend({error:'D1 временно недоступна'},503)}
+ }
  if(req.method!=='GET')return send({error:'Только чтение'},405);
  if(!env.DB)return send({error:'D1 недоступна'},503);
  try{
@@ -146,7 +156,7 @@ async function publicV4(req,env,u){
   if(path==='/public/v4/status'){
    const s=await db.prepare('SELECT mode FROM kr36_v4_state WHERE id=1').first();
    if(!s)return send({error:'Экономика не создана'},503);
-   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:false,bot_connected:false});
+   return send({version:'4-public',source:'d1',mode:s.mode,capsules_enabled:(await capsuleStatus(db)).can_capsule,bot_connected:false});
   }
   if(path==='/public/v4/profile'){
    const login=u.searchParams.get('login');
@@ -154,7 +164,10 @@ async function publicV4(req,env,u){
    const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
     b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
     COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
-    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions
+    COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions,
+    p.identity_kind,
+    (SELECT COUNT(*) FROM kr36_v4_ledger l WHERE l.profile_id=p.profile_id AND l.kind IN ('cat_pet','cat_feed','cat_bite')) cat_since_migration,
+    CASE WHEN i.source_key IS NULL AND p.source_key LIKE 'twitch:%' THEN 1 ELSE 0 END new_account
     FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
     JOIN kr36_v4_state s ON s.id=1
     LEFT JOIN kr36_import_users i ON i.snapshot_id=s.snapshot_id AND i.source_key=p.source_key
@@ -162,7 +175,7 @@ async function publicV4(req,env,u){
    if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
    if(!rows.length)return send(null);
    const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:counter(r.catActions)});
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
   }
   if(path==='/public/v4/leaderboard'){
    const result=await db.prepare(`WITH candidates AS (
