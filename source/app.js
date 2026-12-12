@@ -150,6 +150,8 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
             badge: String(cloudData.lab_active_badge ?? cloudData.badge ?? ''),
             catActions: (cloudData.lab_cat_actions ?? cloudData.catActions) == null ? null : safeNumber(cloudData.lab_cat_actions ?? cloudData.catActions),
             lastUpdated: safeNumber(cloudData.last_updated),
+            capsulesEnabled: cloudData.capsules_enabled===true,
+            capsuleEligible: cloudData.capsule_eligible===true,
             level: 1
         };
         userData.level = calcLevel(userData.xp);
@@ -353,22 +355,47 @@ async function loadLeaderboard() {
     } finally { clearTimeout(timeout); }
 }
 
-// During migration no browser-side capsule creation or balance writes are allowed.
+// Server-issued daily capsule; the nickname is public, redemption requires the linked Twitch identity.
+let capsuleSeq=0,capsuleCommand='',capsuleLogin='';
 function checkCapsuleAvailability() {
-    const button = el('capsule-btn');
-    if (!button) return;
-    button.disabled = true;
-    button.textContent = 'Капсулы на обслуживании';
-    textAt('capsule-status-desc', 'Капсулы вернутся после подключения безопасной выдачи через D1 и бота V4.');
+    const button=el('capsule-btn');if(!button)return;
+    const available=hasProfile&&userData.capsulesEnabled===true&&userData.capsuleEligible===true;
+    button.disabled=!available;
+    button.textContent=available?'Получить код капсулы':'Капсула недоступна';
+    textAt('capsule-status-desc',available?'35–65 XP и шанс Kr-36. Овердрайв: 100 XP и 1 Kr-36. Одна капсула в сутки.':!hasProfile?'Загрузите досье по своему Twitch-нику.':!userData.capsulesEnabled?'Капсулы на обслуживании.':'Необходимо подтвердить Twitch ID.');
+    if(capsuleLogin&&(!hasProfile||normalizeUser(userData.username)!==capsuleLogin))closeCapsuleModal();
 }
-function openCapsuleModal() {
-    copyToast('Капсулы временно отключены: идёт переход на D1.');
+async function openCapsuleModal() {
+    if(!hasProfile||!userData.capsulesEnabled||!userData.capsuleEligible)return;
+    const login=normalizeUser(userData.username),seq=++capsuleSeq;
+    capsuleLogin=login;capsuleCommand='';
+    const modal=el('capsule-modal'),button=el('capsule-copy-btn');if(!modal||!button)return;
+    button.disabled=true;modal.dataset.state='loading';
+    textAt('modal-code-display','ПОДКЛЮЧЕНИЕ…');textAt('modal-cmd-text','Ожидание кода…');
+    if(typeof window.showModal==='function')window.showModal('capsule-modal');
+    else{modal.hidden=false;modal.style.display='flex';}
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+        const r=await fetch(PUBLIC_API+'capsule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login}),credentials:'omit',cache:'no-store',signal:controller.signal});
+        const data=await r.json();
+        if(seq!==capsuleSeq||!hasProfile||normalizeUser(userData.username)!==login)return;
+        if(!r.ok||data.version!=='4-capsule'||data.source!=='d1')throw Error('Сервер капсул недоступен');
+        if(!data.ok){
+            const messages={already_claimed:'Капсула уже получена сегодня',identity_pending:'Требуется привязка Twitch ID',maintenance:'Капсулы на обслуживании',maintenance_or_retry:'Повторите запрос позже',excluded:'Служебный аккаунт'};
+            throw Error(messages[data.status]||'Код не выдан');
+        }
+        if(data.login!==login||!/^KRP-[A-F0-9]{8}$/.test(data.code)||!Number.isSafeInteger(data.expires_at)||data.expires_at<=Date.now()/1000)throw Error('Некорректный ответ');
+        capsuleCommand='!код '+data.code;modal.dataset.state='success';
+        textAt('modal-code-display',data.code);textAt('modal-cmd-text',capsuleCommand);button.disabled=false;
+    }catch(e){if(seq===capsuleSeq){modal.dataset.state='error';textAt('modal-code-display',e.name==='AbortError'?'Время ожидания истекло':e.message||'Ошибка сервера');textAt('modal-cmd-text','Попробуйте позже');button.disabled=true}}
+    finally{clearTimeout(timeout)}
 }
 function closeCapsuleModal() {
-    if (typeof window.hideModal === 'function') window.hideModal('capsule-modal');
-    else if (el('capsule-modal')) { el('capsule-modal').style.display = 'none'; el('capsule-modal').setAttribute('aria-hidden', 'true'); }
+    capsuleSeq++;capsuleCommand='';capsuleLogin='';
+    if(typeof window.hideModal==='function')window.hideModal('capsule-modal');
+    else if(el('capsule-modal')){el('capsule-modal').hidden=true;el('capsule-modal').style.display='none';}
 }
-function copyModalCode() { copyToast('Выдача кодов временно отключена.'); }
+function copyModalCode(){if(capsuleCommand)copyCmd(capsuleCommand);}
 
 async function copyCmd(command) {
     const value = String(command || '').trim();
