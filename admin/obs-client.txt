@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const token=location.hash.slice(1);
+const token=location.hash.slice(1),preview=new URLSearchParams(location.search).get('preview')==='1';
 const lease=crypto.randomUUID();
 const titles={mint:'Нано-мята',diversion:'Звуковая диверсия',alarm:'Боевая тревога'},durations={mint:12,diversion:6,alarm:180};
 let active=false,visible=false,streaming=false,ctx=null,job=null,polling=false,serverReady=false,stopping=false,finishing=false,tones=[];
@@ -40,7 +40,18 @@ function tick(){
  setTimeout(tick,250);
 }
 function readiness(){if(!ready()&&job)finish(false)}
-if(isObs&&/^[a-f0-9]{64}$/.test(token)){
+let previewTimer=null;
+async function testEffect(sku){
+ if(!preview||!isObs)return;
+ await arm();if(ctx?.state!=='running')return;
+ clearTimeout(previewTimer);stopTones();$('stage').dataset.effect=sku;$('name').textContent=titles[sku];$('who').textContent='Локальный тест · без списания';$('symbol').textContent=sku==='alarm'?'!':'≋';$('time').textContent='Проверка OBS';$('stage').hidden=false;
+ try{playSound(sku)}catch{}
+ previewTimer=setTimeout(()=>{$('stage').hidden=true;stopTones()},sku==='alarm'?6000:durations[sku]*1000);
+}
+if(preview&&isObs){
+ $('preview-tools').hidden=false;$('sound').addEventListener('click',arm);
+ for(const sku of ['mint','diversion','alarm'])$('test-'+sku).addEventListener('click',()=>testEffect(sku));
+}else if(isObs&&/^[a-f0-9]{64}$/.test(token)){
  // Fail closed until OBS confirms active/visible and streaming; scene toggle may be necessary on first load.
  window.addEventListener('obsSourceActiveChanged',e=>{active=e.detail?.active===true;readiness()});
  window.addEventListener('obsSourceVisibleChanged',e=>{visible=e.detail?.visible===true;readiness()});
