@@ -41,7 +41,7 @@ function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'self'; img-src 'self' https://static-cdn.jtvnw.net; frame-ancestors 'none'; object-src 'none'",
   );
   const reject = () => {
     res.writeHead(403);

@@ -13,7 +13,7 @@ import {
   reconcile,
   hash,
 } from './economy.js';
-import { cancel, settle } from './stream.js';
+import { settle } from './stream.js';
 export function role(env, uid) {
   return uid === env.TWITCH_OWNER_ID
     ? 'owner'
@@ -110,15 +110,31 @@ export async function control(env, actor, b, t) {
       ),
     );
   }
-  if (['rollback', 'publish', 'draft', 'safe'].includes(op)) {
-    check(op === 'safe' || r === 'owner', 'ROLE', 403);
-    let body =
-      op === 'safe'
-        ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', c.v)).body)
-        : op === 'rollback'
-          ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', b.v))?.body || 'null')
-          : b.config;
+  if (op === 'skip') {
+    const current = await one(
+      db,
+      "SELECT id,status FROM v7_outbox WHERE status IN ('started','leased','queued') ORDER BY seq LIMIT 1",
+    );
+    check(current, 'EMPTY', 409);
+    detail = current.id;
+    batch.push(
+      guard(db, 'EXISTS(SELECT 1 FROM v7_outbox WHERE id=? AND status=?)', current.id, current.status),
+      s(
+        "UPDATE v7_outbox SET status=CASE WHEN status='started' THEN 'uncertain' ELSE 'cancelled' END WHERE id=?",
+        current.id,
+      ),
+      s('UPDATE v7_control SET stop=stop+1'),
+    );
+  } else if (['rollback', 'publish', 'draft', 'safe', 'mute', 'hold'].includes(op)) {
+    check(['safe', 'mute', 'hold'].includes(op) || r === 'owner', 'ROLE', 403);
+    let body = ['safe', 'mute', 'hold'].includes(op)
+      ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', c.v)).body)
+      : op === 'rollback'
+        ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', b.v))?.body || 'null')
+        : b.config;
     if (op === 'safe') body.safe = true;
+    if (op === 'mute') body.overlay.mute = !body.overlay.mute;
+    if (op === 'hold') body.overlay.pause = !body.overlay.pause;
     stats = validate(body);
     const str = JSON.stringify(body);
     if (op === 'draft') batch.push(s('UPDATE v7_control SET draft=?', str));
@@ -230,6 +246,6 @@ export async function control(env, actor, b, t) {
   } else check(op === 'stop');
   batch.push(s('INSERT INTO v7_audit(actor,action,detail,at) VALUES(?,?,?,?)', actor, op, detail, t));
   await db.batch(batch);
-  if (op === 'safe' || op === 'stop') await settle(db, t);
+  if (['safe', 'stop', 'skip'].includes(op)) await settle(db, t);
   return { ok: true, stats };
 }

@@ -37,6 +37,9 @@ function show() {
   const x = queue.shift();
   if (Date.now() / 1000 - x.at > 30) return show();
   const card = JSON.parse(x.detail);
+  const img = by('section img');
+  img.hidden = !card.avatar?.startsWith('https://static-cdn.jtvnw.net/');
+  if (!img.hidden) img.src = card.avatar;
   by('h2').textContent = '@' + card.name;
   by('small').textContent = 'KR-36 / ' + card.title;
   by('p').textContent = card.text;

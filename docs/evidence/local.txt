@@ -1,25 +1,29 @@
 Syntax, Pages paths, balance and secret patterns OK
-✔ math, thresholds, ranges, rejection, Moscow midnight (3.6759ms)
-✔ 50 copies, changed payload, distinct parallel actions, persisted receipt (58.4494ms)
-✔ chat, trust, samples, quests, inventory and active days (26.5268ms)
-✔ offline, injection between write and outbox, lost ack, refund once (17.6579ms)
-✔ RBAC, publish and rollback, events, safe, freeze (24.4355ms)
-✔ origin, payload, user isolation, service auth, replay and fallback (50.8301ms)
-✔ sleep, wake, coalescing, priority, stop and bounded queue (1.5992ms)
-✔ privacy, bot loop, HUD, bounded rate and delivery (32.4218ms)
-✔ two-step adjustment, limit and duplicate receipt (11.2436ms)
-10 p95 ms 10.1 heap MB 8
-50 p95 ms 45.4 heap MB 8
-100 p95 ms 87.1 heap MB 11
-✔ synthetic viewer activity and ledger p95 (175.2978ms)
-ℹ tests 10
+✔ math, thresholds, ranges, rejection, Moscow midnight (3.5661ms)
+✔ 50 copies, changed payload, distinct parallel actions, persisted receipt (62.7196ms)
+✔ chat, trust, samples, quests, inventory and active days (26.4979ms)
+✔ offline, injection between write and outbox, lost ack, refund once (15.3989ms)
+✔ RBAC, publish and rollback, events, safe, freeze (24.2438ms)
+✔ origin, payload, user isolation, service auth, replay and fallback (46.5222ms)
+✔ Moscow midnight does not reset rolling chat cooldown, ranks survive spend (31.1996ms)
+✔ shared experiment limit with chat, safe handling of duplicate message (11.2651ms)
+✔ free event choice, repeat, cap, TTL, weekly and seasonal progress (20.6798ms)
+✔ operator mute, pause, skip and exactly one pre-start refund (13.5033ms)
+✔ sleep, wake, coalescing, priority, stop and bounded queue (1.5341ms)
+✔ privacy, bot loop, HUD, bounded rate and delivery (32.7916ms)
+✔ two-step adjustment, limit and duplicate receipt (10.7474ms)
+10 p95 ms 10.2 heap MB 8
+50 p95 ms 42.3 heap MB 8
+100 p95 ms 79.9 heap MB 10
+✔ synthetic viewer activity and ledger p95 (166.8908ms)
+ℹ tests 14
 ℹ suites 0
-ℹ pass 10
+ℹ pass 14
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 349.5032
+ℹ duration_ms 362.268
 Miniflare worker + D1: double migration, private session, opt-in, 50 concurrent HTTP retries, 1 receipt, zero drift
 --dry-run: exiting now.
 layout, snow persistence 1920

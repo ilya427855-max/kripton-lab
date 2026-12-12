@@ -58,6 +58,9 @@ export function panel(parent, api) {
       for (const [op, text] of Object.entries({
         safe: 'Безопасный режим',
         stop: 'Стоп всем эффектам',
+        skip: 'Пропустить текущий эффект',
+        mute: c.overlay.mute ? 'Разрешить звук' : 'Выключить звук',
+        hold: c.overlay.pause ? 'Возобновить оверлей' : 'Пауза оверлея',
         pause: 'Пауза события',
         resume: 'Продолжить',
         cancel: 'Завершить без новых вкладов',

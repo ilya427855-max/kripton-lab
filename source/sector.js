@@ -140,6 +140,20 @@ async function refresh(message) {
       me = null;
     }
     if (c) render();
+    else
+      for (const k of [
+        'companion',
+        'daily',
+        'live',
+        'account',
+        'odds',
+        'inventory',
+        'history',
+        'settings-body',
+        'shop7',
+      ]) {
+        p(reset(k), 'Данные временно недоступны. Обнови состояние сектора после восстановления связи.');
+      }
     $('v7-signal').textContent = 'НЕТ СВЯЗИ';
     notice(
       'Нет подтверждения от сервера. Доступен просмотр. ' +
@@ -191,7 +205,7 @@ async function submit(kind, arg = null, retry = false) {
     offset = from = 0;
     await refresh(msg);
   } catch (e) {
-    if (e.status && e.status < 500 && e.status !== 429) {
+    if (e.status && e.status < 500) {
       lastAction = null;
       try {
         sessionStorage.removeItem('kr36-pending');
@@ -382,6 +396,9 @@ function render() {
           active: 'Идёт сбор',
         }[e.state],
     );
+    if (e.votes?.length) p(a, e.votes.map((v) => v.choice + ' · ' + v.n).join(' / '));
+    if (e.state === 'scheduled')
+      p(a, new Date(e.start * 1000).toLocaleString('ru-RU', { timeZone: c.timezone }));
     if (e.goal) {
       const bar = el(a, 'progress');
       bar.max = e.goal;

@@ -214,7 +214,14 @@ export async function chat(env, b, t, c, register) {
   if (!d.settings.hud || w.banned) return reply('Личное досье · ' + site + '#profile');
   const text = cards[k];
   if (!c.flags.overlay || !c.overlay.hud || !(await health(db, t)).obs) return reply(text);
+  const picture = await one(
+    db,
+    'SELECT avatar FROM v7_sessions WHERE uid=? AND expires>? ORDER BY expires DESC LIMIT 1',
+    uid,
+    t,
+  );
   const card = {
+    avatar: picture?.avatar?.startsWith('https://static-cdn.jtvnw.net/') ? picture.avatar : null,
     name: b.login,
     title: k,
     text,
@@ -230,13 +237,6 @@ export async function chat(env, b, t, c, register) {
     t - 20,
   ).run();
   return result.meta.changes ? {} : reply(text);
-}
-export async function cancel(db, t) {
-  await sql(
-    db,
-    "UPDATE v7_outbox SET status=CASE WHEN status='started' THEN 'uncertain' ELSE 'cancelled' END,expires=? WHERE status IN ('queued','leased','started')",
-    t,
-  ).run();
 }
 export async function settle(db, t) {
   await sql(
@@ -268,6 +268,7 @@ export async function relay(db, b, t, c) {
     return { ok: true };
   }
   if (b.online) await beat(db, 'obs', t);
+  else await sql(db, "DELETE FROM v7_heartbeat WHERE name='obs'").run();
   await settle(db, t);
   const state = { stop: c.stop, settings: c.overlay, version: 7 };
   if (!b.online || !c.flags.overlay || c.overlay.pause) return { ...state, clear: true };

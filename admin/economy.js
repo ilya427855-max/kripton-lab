@@ -94,7 +94,15 @@ export async function currentEvent(db, t) {
   const rule = JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', e.v)).body).events[
     e.kind
   ];
-  return { ...e, ...rule };
+  const votes =
+    e.kind === 2
+      ? await rows(
+          db,
+          'SELECT choice,count(*) n FROM v7_contribution WHERE event=? GROUP BY choice',
+          e.id,
+        )
+      : [];
+  return { ...e, ...rule, votes };
 }
 export async function health(db, t) {
   const h = Object.fromEntries(
@@ -107,6 +115,18 @@ export async function health(db, t) {
   return { bot: !!h.bot, obs: !!h.obs, queue: q.n };
 }
 export async function apply(db, uid, id, kind, arg, t, actor = uid) {
+  try {
+    return await commitAction(db, uid, id, kind, arg, t, actor);
+  } catch (error) {
+    // A concurrent commit can land after the first receipt read but before a cooldown check.
+    if (!error.status || typeof id !== 'string' || id.length > 128) throw error;
+    const saved = await one(db, 'SELECT fingerprint,receipt FROM v7_ledger WHERE id=?', id);
+    if (!saved) throw error;
+    check(saved.fingerprint === (await hash(JSON.stringify([uid, actor, kind, arg]))), 'CONFLICT', 409);
+    return JSON.parse(saved.receipt);
+  }
+}
+async function commitAction(db, uid, id, kind, arg, t, actor) {
   check(typeof id === 'string' && /^[a-z0-9:_-]{8,128}$/i.test(id));
   const fp = await hash(JSON.stringify([uid, actor, kind, arg]));
   for (let attempt = 0; attempt < 6; attempt++) {

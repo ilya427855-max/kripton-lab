@@ -29,6 +29,7 @@ section {
   overflow: hidden;
   transform-origin: top right;
 }
+section img{float:right;border-radius:50%;height:46px;width:46px;margin-left:8px}
 small {
   color: #83dcd7;
   text-transform: uppercase;
