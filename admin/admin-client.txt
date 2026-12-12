@@ -20,6 +20,9 @@ function readPending(){
 function controls(){
  const locked=!authenticated||busy||!!pending||storageError;
  $('submit').disabled=locked||!selected||economy?.can_grant!==true;
+ $('reward-target').textContent=selected?'Получатель: @'+selected.login+' · '+fmt(selected.xp)+' XP · '+fmt(selected.isotopes)+' Kr-36':'Получатель не выбран. Введите ник и нажмите «Найти зрителя».';
+ $('reward-availability').textContent=!economy?'Проверяем состояние экономики…':!economy.can_grant?'Ручные начисления отключены на сервере. Поиск зрителя доступен.':pending?'Завершите предыдущую операцию.':storageError?'Локальная квитанция недоступна. Проверьте журнал.':'Ручные начисления доступны. Выберите получателя.';
+
  for(const id of ['xp','kr','reason'])$(id).disabled=locked;
  $('pending').hidden=!pending;
  $('pending-info').textContent=pending?'Операция ожидает подтверждения: @'+pending.login+' · +'+fmt(pending.xp)+' XP · +'+fmt(pending.isotopes)+' Kr-36 · ID '+pending.id+'. Повтор использует тот же ID.':'';
