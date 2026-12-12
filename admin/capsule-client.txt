@@ -53,14 +53,14 @@ function renderMarket(){
  const filter=$('market-filter').value;
  for(const i of marketData.items||[]){
   const owned=i.owned===1,cosmetic=!['coffee','effect'].includes(i.slot);
-  if(filter==='all'||filter===i.slot||filter==='cosmetic'&&cosmetic){
+  if(i.price>0&&(filter==='all'||filter===i.slot||filter==='cosmetic'&&cosmetic)){
    const card=node('article',null,'market-product');card.append(node('p',slotNames[i.slot]||i.slot,'eyebrow'),node('h3',i.name),node('p',i.description),node('strong',fmt(i.price)+' Kr-36','price'));
    const button=node('button',owned?'В инвентаре':!i.available?'Скоро':i.slot==='coffee'&&!marketData.coffee_available?'Кофе уже активен / куплен':'Купить');button.type='button';
    button.disabled=marketBusy||busy||!marketData.can_market||owned||!i.available||marketData.isotopes<i.price||i.slot==='coffee'&&!marketData.coffee_available;
    button.addEventListener('click',()=>purchase(i));card.append(button);host.append(card);
   }
   if(owned&&cosmetic){
-   const card=node('article',null,'market-product owned');card.append(node('p',slotNames[i.slot]||i.slot,'eyebrow'),node('h3',i.name),node('p',i.source==='legacy'?'Восстановлено из старого архива':i.description));
+   const card=node('article',null,'market-product owned');card.append(node('p',slotNames[i.slot]||i.slot,'eyebrow'),node('h3',i.name),node('p',i.source==='legacy'?'Восстановлено из старого архива':i.source==='earned'?'Заработано: '+i.description:i.description));
    const button=node('button',i.equipped===1?'Снять':'Надеть');button.type='button';button.disabled=marketBusy||busy||!marketData.can_market;button.addEventListener('click',()=>equip(i));card.append(button);inv.append(card);
   }
  }
