@@ -90,3 +90,21 @@ export async function obsV5(req,env,u,{json,response,readBody}){
  }
  return json({error:'Not found'},404);
 }
+
+export async function ownerObs(req,env,u,{json,readBody}){
+ const db=env.DB;
+ if(!await installed(db))return json({installed:false,secret_ready:TOKEN.test(env.KR36_OBS_TOKEN||'')});
+ if(req.method==='POST'&&u.pathname==='/api/v5/obs/switch'){
+  if(req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
+  const b=await readBody(req);
+  if(!b||typeof b.enabled!=='boolean'||b.confirmed!==true)return json({error:'Требуется подтверждение'},400);
+  if(b.enabled&&!TOKEN.test(env.KR36_OBS_TOKEN||''))return json({error:'Настройте отдельный секрет OBS'},409);
+  await db.prepare('UPDATE kr36_v5_obs_state SET enabled=?,heartbeat_until=0 WHERE id=1').bind(b.enabled?1:0).run();
+  await sweepObs(db);
+ }else if(req.method!=='GET'||u.pathname!=='/api/v5/obs')return json({error:'Метод не поддерживается'},405);
+ await sweepObs(db);
+ const s=await db.prepare("SELECT o.enabled,o.heartbeat_until,s.mode,m.enabled market_enabled,COALESCE(l.live_until,0) live_until,unixepoch() now,EXISTS(SELECT 1 FROM kr36_v5_obs_ready) ready FROM kr36_v5_obs_state o JOIN kr36_v4_state s ON s.id=o.id JOIN kr36_v5_market_state m ON m.id=s.id LEFT JOIN kr36_v5_stream_lease l ON l.id=s.id WHERE o.id=1").first();
+ const rows=await db.prepare("SELECT status,COUNT(*) n FROM kr36_v5_obs_jobs GROUP BY status").all();
+ const recent=await db.prepare("SELECT j.sku,j.status,j.price,p.twitch_login login,j.created_at FROM kr36_v5_obs_jobs j JOIN kr36_v4_profiles p ON p.profile_id=j.profile_id ORDER BY j.created_at DESC,j.event_id DESC LIMIT 20").all();
+ return json({installed:true,secret_ready:TOKEN.test(env.KR36_OBS_TOKEN||''),enabled:s?.enabled===1,connected:s?.heartbeat_until>s?.now,live:s?.live_until>s?.now,ready:s?.ready===1,mode:s?.mode,market_enabled:s?.market_enabled===1,counts:Object.fromEntries((rows.results||[]).map(r=>[r.status,r.n])),recent:recent.results||[]});
+}
