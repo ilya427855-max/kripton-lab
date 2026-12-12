@@ -230,8 +230,8 @@
     "id": 22,
     "code": "KR-22",
     "name": "Боевой режим",
-    "desc": "Эффект боевой тревоги (ожидает OBS)",
-    "available": false,
+    "desc": "Подтверждённое завершение боевой тревоги",
+    "available": true,
     "group": "SECRET",
     "isSecret": false,
     "reward": "Постоянная веха"
@@ -340,8 +340,8 @@
     "id": 33,
     "code": "KR-33",
     "name": "Кошачья мята",
-    "desc": "Рейв кота (ожидает OBS)",
-    "available": false,
+    "desc": "Подтверждённое завершение нано-мяты",
+    "available": true,
     "group": "SPECIAL",
     "isSecret": true,
     "reward": "Постоянная веха"
