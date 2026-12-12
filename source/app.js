@@ -362,7 +362,7 @@ function checkCapsuleAvailability() {
     const available=hasProfile&&userData.capsulesEnabled===true&&userData.capsuleEligible===true;
     button.disabled=false;button.textContent='Открыть капсулу';
     if(fallback)fallback.disabled=!available;
-    textAt('capsule-status-desc','Три протокола синтеза. Вскрытие через Twitch-авторизацию прямо в капсульном шлюзе. Или получите резервный код для чата.');
+    textAt('capsule-status-desc','Три рискованных протокола синтеза. Шанс потери XP: 55%, 65% или 75%. Войдите через Twitch; резервный код использует Овердрайв.');
     if(capsuleLogin&&(!hasProfile||normalizeUser(userData.username)!==capsuleLogin))closeCapsuleModal();
 }
 function openCapsuleTerminal(){window.location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule');}
@@ -386,7 +386,7 @@ async function openCapsuleModal() {
             throw Error(messages[data.status]||'Код не выдан');
         }
         if(data.login!==login||!/^KRP-[A-F0-9]{8}$/.test(data.code)||!Number.isSafeInteger(data.expires_at)||data.expires_at<=Date.now()/1000)throw Error('Некорректный ответ');
-        capsuleCommand='!код '+data.code;modal.dataset.state='success';
+        capsuleCommand='!код '+data.code+' риск';modal.dataset.state='success';
         textAt('modal-code-display',data.code);textAt('modal-cmd-text',capsuleCommand);button.disabled=false;
     }catch(e){if(seq===capsuleSeq){modal.dataset.state='error';textAt('modal-code-display',e.name==='AbortError'?'Время ожидания истекло':e.message||'Ошибка сервера');textAt('modal-cmd-text','Попробуйте позже');button.disabled=true}}
     finally{clearTimeout(timeout)}
