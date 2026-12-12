@@ -8,8 +8,8 @@ const dayOf=n=>new Date(n*1000).toISOString().slice(0,10);
 function roll(min,max){const n=max-min+1,a=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a)}while(a[0]>=limit);return min+a[0]%n}
 function newCode(){return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()}
 export async function capsuleStatus(db){
- const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_capsule_state','kr36_v4_capsules')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v2','kr36_v4_capsule_apply')) capsule_triggers").first();
- if(!r||r.installed!==2||r.capsule_triggers!==2)return {capsule_ready:false,capsule_triggers:r?.capsule_triggers||0,can_capsule:false};
+ const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_capsule_state','kr36_v4_capsules')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_capsule_guard_v2','kr36_v4_capsule_apply')) capsule_triggers,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_capsule_guard') obsolete_guard").first();
+ if(!r||r.installed!==2||r.capsule_triggers!==2||r.obsolete_guard!==0)return {capsule_ready:false,capsule_triggers:r?.capsule_triggers||0,can_capsule:false};
  const s=await db.prepare('SELECT s.mode,c.enabled FROM kr36_v4_state s JOIN kr36_v4_capsule_state c ON c.id=s.id WHERE s.id=1').first();
  return {capsule_ready:!!s,capsule_triggers:2,can_capsule:!!s&&s.mode==='live'&&s.enabled===1};
 }
@@ -72,6 +72,8 @@ export async function playerCapsuleInfo(db,identity){
  const day=dayOf(Math.floor(Date.now()/1000));
  const claim=await db.prepare("SELECT l.reason outcome,l.xp_delta,l.isotopes_delta,l.xp_after,l.isotopes_after FROM kr36_v4_capsules c JOIN kr36_v4_ledger l ON l.event_id=c.claim_event WHERE c.profile_id=? AND c.day=?").bind(p.profile_id,day).first();
  if(claim)return {status:'already_claimed',receipt:claim,xp:p.xp,isotopes:p.isotopes};
+ const legacy=await db.prepare("SELECT 1 found FROM kr36_import_capsules a JOIN kr36_v4_state s ON s.snapshot_id=a.snapshot_id JOIN kr36_v4_profiles p ON p.source_key=a.source_key WHERE p.profile_id=? AND a.claim_date=? AND a.claimed=1 LIMIT 1").bind(p.profile_id,day).first();
+ if(legacy)return {status:'already_claimed',xp:p.xp,isotopes:p.isotopes};
  return {status:ready.can_capsule?'ready':'maintenance',xp:p.xp,isotopes:p.isotopes};
 }
 export async function openPlayerCapsule(db,identity,protocol,send){
@@ -80,6 +82,7 @@ export async function openPlayerCapsule(db,identity,protocol,send){
  if(info.status!=='ready')return send({ok:false,...info});
  const issued=await issueCapsule(db,{login:identity.login},(data,status=200)=>({data,status}));
  if(!issued.data.ok)return send(issued.data,issued.status);
+ if(issued.data.day!==dayOf(Math.floor(Date.now()/1000)))return send({ok:false,status:'retry'});
  const result=await redeem(db,{event_id:crypto.randomUUID(),twitch_id:identity.twitch_id,login:identity.login,code:issued.data.code.slice(4)},(data,status=200)=>({data,status}),true,protocol);
  if(result.data.ok)return send({...result.data,protocol},result.status);
  if(result.data.status==='already_claimed')return send({ok:false,...await playerCapsuleInfo(db,identity)});
