@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const token=location.hash.slice(1),preview=new URLSearchParams(location.search).get('preview')==='1';
 const lease=crypto.randomUUID();
-const titles={mint:'Нано-мята',diversion:'Звуковая диверсия',alarm:'Боевая тревога'},durations={mint:12,diversion:6,alarm:180};
+const titles={mint:'Нано-мята',diversion:'Перехват сигнала',alarm:'Боевая тревога'},durations={mint:12,diversion:6,alarm:180};
 let active=false,visible=false,streaming=false,ctx=null,job=null,polling=false,serverReady=false,stopping=false,finishing=false,tones=[];
 const isObs=!!window.obsstudio&&typeof window.obsstudio.getStatus==='function';
 const ready=()=>isObs&&active&&visible&&!document.hidden&&streaming&&ctx?.state==='running'&&!stopping;
