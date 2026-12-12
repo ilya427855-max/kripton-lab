@@ -53,17 +53,25 @@ async function previewV4(req,env,u){
 // V4 working economy: separate from archived import and legacy reward queue.
 async function economyV4(req,env,u){
  const db=env.DB,p=u.pathname,m=req.method;
- const status=async()=>db.prepare(`SELECT mode,
+ const status=async()=>{
+ const row=await db.prepare(`SELECT mode,
  (SELECT COUNT(*) FROM kr36_v4_profiles) profiles,
  (SELECT COUNT(*) FROM kr36_v4_balances) balances,
  (SELECT COALESCE(SUM(xp),0) FROM kr36_v4_balances) total_xp,
  (SELECT COALESCE(SUM(isotopes),0) FROM kr36_v4_balances) total_kr36,
  (SELECT COUNT(*) FROM kr36_v4_ledger WHERE kind='admin_reward') admin_rewards,
- (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard')) reward_triggers
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard_v2')) reward_triggers,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard') obsolete_guard,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='kr36_v4_admin_state') admin_gate_installed
  FROM kr36_v4_state WHERE id=1`).first();
+ if(!row)return null;
+ const gate=row.admin_gate_installed===1?await db.prepare('SELECT enabled FROM kr36_v4_admin_state WHERE id=1').first():null;
+ const ready=row.reward_triggers===2&&row.obsolete_guard===0&&!!gate;
+ return {...row,admin_credits_enabled:gate?.enabled===1,rewards_ready:ready,can_grant:ready&&gate.enabled===1};
+ };
  if(m==='GET'&&p==='/api/v4/economy'){
   const row=await status();if(!row)return json({error:'Рабочая экономика не создана'},503);
-  return json({version:'4-economy',source:'d1',...row,rewards_ready:row.reward_triggers===2,can_grant:row.mode==='live'&&row.reward_triggers===2});
+  return json({version:'4-economy',source:'d1',...row});
  }
  if(m==='GET'&&p==='/api/v4/balance'){
   const login=u.searchParams.get('login');if(!loginPattern.test(login||''))return json({error:'Некорректный Twitch-ник'},400);
@@ -86,15 +94,16 @@ async function economyV4(req,env,u){
   const lookup=()=>db.prepare('SELECT event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason FROM kr36_v4_ledger WHERE event_id=?').bind(id).first();
   const result=(r,replay)=>r&&r.kind==='admin_reward'&&r.profile_id===b.profile_id&&r.xp_delta===b.xp&&r.isotopes_delta===b.isotopes&&r.reason===reason?json({ok:true,replay,receipt:r},replay?200:201):json({error:'Конфликт идентификатора операции'},409);
   const prior=await lookup();if(prior)return result(prior,true);
-  const state=await status();if(!state||state.mode!=='live'||state.reward_triggers!==2)return json({error:'Начисления отключены (maintenance)'},409);
+  const state=await status();if(!state||!state.can_grant)return json({error:'Ручные начисления отключены'},409);
   const write=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason)
    SELECT ?,p.profile_id,'admin_reward',?,?,bal.xp+?,bal.isotopes+?,?
    FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id
    WHERE p.profile_id=? AND p.identity_kind IN ('legacy_login','twitch')
    AND NOT EXISTS (SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
-   AND EXISTS (SELECT 1 FROM kr36_v4_state WHERE id=1 AND mode='live')
+   AND EXISTS (SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_admin_state a ON a.id=s.id WHERE s.id=1 AND a.enabled=1)
    AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_apply')
-   AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard')
+   AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard_v2')
+   AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard')
    AND ((p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?))
    AND bal.xp+?<=2147483647 AND bal.isotopes+?<=2147483647
    AND 1=(SELECT COUNT(*) FROM kr36_v4_profiles q WHERE (q.identity_kind='legacy_login' AND q.source_key=?) OR (q.identity_kind='twitch' AND q.twitch_login=?))`).bind(id,b.xp,b.isotopes,b.xp,b.isotopes,reason,b.profile_id,id,b.login,b.login,b.xp,b.isotopes,b.login,b.login).run();
