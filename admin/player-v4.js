@@ -41,7 +41,7 @@ export async function playerV4(req,env,u,helpers){
   // Only short-lived identity stored. No Twitch access/refresh token persisted or returned.
   return redirect('/capsule',[cookie(STATE,'',0),cookie(SESSION,token,age)]);
  }
- if(!['/capsule/me','/capsule/open','/capsule/logout'].includes(p))return json({error:'Не найдено'},404);
+ if(!['/capsule/me','/capsule/open','/capsule/logout','/capsule/consent'].includes(p))return json({error:'Не найдено'},404);
  if(m==='POST'&&req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
  const token=cookies(req)[SESSION];
  if(!TOKEN.test(token||''))return json({error:'Требуется вход'},401);
@@ -52,7 +52,19 @@ export async function playerV4(req,env,u,helpers){
   await db.prepare('DELETE FROM kr36_v4_player_sessions WHERE token_hash=?').bind(key).run();
   return response(JSON.stringify({ok:true}),'application/json; charset=utf-8',200,{'Set-Cookie':cookie(SESSION,'',0)});
  }
- if(m==='GET'&&p==='/capsule/me')return json({login:identity.login,back,...await playerCapsuleInfo(db,identity)});
+ if(m==='GET'&&p==='/capsule/me'){
+  const c=await db.prepare("SELECT c.version FROM kr36_v5_risk_consent c JOIN kr36_v4_profiles p ON p.profile_id=c.profile_id WHERE p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=? AND c.version=5").bind(identity.twitch_id,identity.login).first();
+  return json({login:identity.login,back,experiment_consent:!!c,...await playerCapsuleInfo(db,identity)});
+ }
+ if(m==='POST'&&p==='/capsule/consent'){
+  const b=await readBody(req);
+  if(!b||typeof b.enabled!=='boolean'||b.version!==5)return json({error:'Подтвердите правила V5'},400);
+  const p=await db.prepare("SELECT profile_id FROM kr36_v4_profiles WHERE identity_kind='twitch' AND twitch_id=? AND twitch_login=?").bind(identity.twitch_id,identity.login).first();
+  if(!p)return json({error:'Требуется привязка профиля'},409);
+  if(b.enabled)await db.prepare("INSERT INTO kr36_v5_risk_consent(profile_id,version) VALUES(?,5) ON CONFLICT(profile_id) DO NOTHING").bind(p.profile_id).run();
+  else await db.prepare('DELETE FROM kr36_v5_risk_consent WHERE profile_id=?').bind(p.profile_id).run();
+  return json({ok:true,experiment_consent:b.enabled});
+ }
  if(m==='POST'&&p==='/capsule/open'){
   const b=await readBody(req);
   if(!b||typeof b.protocol!=='string'||b.confirmed_risk!==true)return json({error:'Выберите протокол и подтвердите риск потери ресурсов'},400);
