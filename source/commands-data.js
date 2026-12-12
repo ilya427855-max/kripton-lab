@@ -28,7 +28,7 @@
     },
     {
       id:'capsule',category:'КАПСУЛА ДНЯ',name:'Получить код капсулы',command:'',syntax:'!код <код из твоей капсулы>',action:'capsule',aliases:['!код','!капсула','!claim'],cost:0,cooldown:'Одна погашенная капсула в сутки, сброс в 00:00 UTC (03:00 МСК). ' + commonCooldown,
-      description:'Код капсулы выдаётся сервером для привязанного аккаунта. Одна награда в сутки.'
+      description:'Капсула: 55–75% риск потери XP в зависимости от протокола. Резерв: !код KRP-XXXXXXXX риск (Овердрайв, 65%). Одна попытка в сутки.'
     },
     {
       id:'market',category:'ЧЁРНЫЙ РЫНОК',name:'Посмотреть рынок в чате',command:'!крафт',aliases:['!рынок'],cost:0,cooldown:commonCooldown,
