@@ -2,7 +2,7 @@
 const EXCLUDED=new Set(['kriptonilya36','wizebot','nightbot','streamelements','streamlabs','moobot','fossabot']);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let cachedToken=null;
-async function ensureLive(db,env){
+export async function ensureLive(db,env){
  const now=Math.floor(Date.now()/1000);
  const old=await db.prepare('SELECT checked_at,live_until FROM kr36_v5_stream_lease WHERE id=1').first();
  if(old&&old.checked_at>=now-30)return old.live_until>now;
