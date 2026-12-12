@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS v7_wallet(
  data TEXT NOT NULL CHECK(json_valid(data)), banned INTEGER NOT NULL DEFAULT 0, legacy_rev INTEGER NOT NULL) STRICT;
 INSERT INTO v7_wallet(pid,xp,kr,life,data,legacy_rev)
  SELECT b.profile_id,b.xp,b.isotopes,max(b.xp,coalesce(json_extract('__LEVELS__','$['||max(0,min(99,cast(json_extract(i.raw_json,'$.level') as integer)-1))||']'),0)),
- json_object('days',coalesce(p.active_days,0),'legacyUnknown',p.active_days IS NULL,'trust',20,'legacy',json((SELECT json_group_array(achievement_id) FROM kr36_v4_achievements a WHERE a.profile_id=b.profile_id))),b.revision
+ json_object('days',coalesce(p.active_days,0),'legacyUnknown',p.active_days IS NULL,'trust',20,'title',p.title,'badge',p.badge,'experiments',coalesce(p.experiments,0),'accidents',coalesce(p.accidents,0),'legacy',json((SELECT json_group_array(achievement_id) FROM kr36_v4_achievements a WHERE a.profile_id=b.profile_id))),b.revision
  FROM kr36_v4_balances b JOIN kr36_v4_profiles p USING(profile_id)
  LEFT JOIN kr36_import_users i ON i.snapshot_id=(SELECT snapshot_id FROM kr36_v4_state WHERE id=1) AND i.source_key=p.source_key WHERE true ON CONFLICT(pid) DO NOTHING;
 CREATE TABLE IF NOT EXISTS v7_ledger(

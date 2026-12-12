@@ -3,7 +3,7 @@
 
     const XP_THRESHOLDS = [
         0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 
-        4000, 5000, 6200, 7600, 9200, 11000, 13200, 15800, 18800, 22500
+        ...Array.from({length:90},(_,i)=>3200+800*(i+1)+50*i*(i+1))
     ];
 
     const RANK_TITLES = [
@@ -97,7 +97,7 @@ function calcLevel(xp) {
     for (let i = 0; i < XP_THRESHOLDS.length; i++) {
         if (xp >= XP_THRESHOLDS[i]) level = i + 1;
     }
-    return Math.min(level, 20);
+    return Math.min(level, 100);
 }
 
 function setSyncStatus(message, state = 'idle') {
@@ -127,14 +127,14 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-        const response = await fetch(`${PUBLIC_API}profile?login=${encodeURIComponent(cleanUser)}`, {
+        window.privateDossier=false;const response = await fetch(`${PUBLIC_API}profile?login=${encodeURIComponent(cleanUser)}`, {
             cache: 'no-cache', credentials: 'omit', signal: controller.signal
         });
         if (!response.ok) throw new Error(`d1-${response.status}`);
         const cloudData = await response.json();
         if (request !== profileRequest) return;
         if (!cloudData || typeof cloudData !== 'object' || Array.isArray(cloudData)) {
-            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье пока нет в D1. Регистрация новых профилей откроется после подключения бота V4.', background ? 'stale' : 'empty');
+            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье не найдено или скрыто владельцем.', background ? 'stale' : 'empty');
             return;
         }
         if (cloudData.source !== 'd1' || cloudData.user !== cleanUser) throw new Error('dossier-source');
@@ -181,17 +181,22 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
     }
 }
 
+window.showPrivateDossier=(login,w)=>{
+ window.privateDossier=true;profileRequest++
+ userData={...guestProfile(),username:login,level:w.level,xp:w.life,days:w.days,exp:w.experiments,accidents:w.accidents,isotopes:w.kr,title:w.title,badge:w.badge,catActions:w.pets}
+ hasProfile=true;updateProfileUI();renderAchievements();renderWardrobe();setSyncStatus('Twitch · '+w.xp+' XP доступно · '+w.kr+' Kr-36')
+}
 function updateProfileUI() {
     textAt('p-username', userData.username);
     if (el('username-input') && hasProfile && document.activeElement !== el('username-input')) el('username-input').value = normalizeUser(userData.username);
     const level = userData.level;
-    const rankName = RANK_TITLES[level - 1] || 'Стажёр';
+    const rankName = RANK_TITLES[Math.min(19,level - 1)] || 'Стажёр';
     textAt('p-level-tag', 'Уровень ' + level);
     textAt('p-rank-name', 'Ранг: ' + rankName);
     const threshold = XP_THRESHOLDS[level - 1];
-    const next = level < 20 ? XP_THRESHOLDS[level] : XP_THRESHOLDS[19];
-    const percent = level === 20 ? 100 : Math.max(0, Math.min(100, (userData.xp - threshold) / (next - threshold) * 100));
-    textAt('p-xp-text', level === 20 ? userData.xp + ' XP · максимум' : userData.xp + ' / ' + next + ' XP');
+    const next = level < 100 ? XP_THRESHOLDS[level] : XP_THRESHOLDS[19];
+    const percent = level === 100 ? 100 : Math.max(0, Math.min(100, (userData.xp - threshold) / (next - threshold) * 100));
+    textAt('p-xp-text', level === 100 ? userData.xp + ' XP · максимум' : userData.xp + ' / ' + next + ' XP');
     if (el('p-xp-bar')) {
         el('p-xp-bar').style.width = percent + '%';
         el('p-xp-bar').parentElement?.setAttribute('aria-valuenow', String(Math.round(percent)));
@@ -201,7 +206,7 @@ function updateProfileUI() {
     textAt('stat-days', userData.days);
     textAt('stat-exp', userData.exp);
     textAt('stat-accidents', userData.accidents);
-    textAt('stat-iso', userData.isotopes);
+    textAt('stat-iso', window.privateDossier?userData.isotopes:'—');
     textAt('flask-dna-tag', `Kr-36:LV${level}`);
     const systemStatus = document.querySelector('.system-status');
     if (systemStatus) {
@@ -275,7 +280,7 @@ function renderAchievements() {
         const rarityClass = achievement.group === 'COMMON' ? 'r-общий' : achievement.group === 'SECRET' ? 'r-секретно' : 'r-папка';
         const card = document.createElement('article');
         card.className = `ach-card ${unlocked ? 'unlocked' : 'locked'}${hidden ? ' secret-locked' : ''}${unknown ? ' unknown' : ''}`;
-        card.innerHTML = `<div class="ach-top"><span class="ach-code">${achievement.code}</span><span class="rarity-pill ${rarityClass}">${rarity}</span></div><div class="ach-symbol">${achievementIcon(achievement)}</div><h3 class="ach-title">${name}</h3><p class="ach-desc">${description}</p><div class="ach-footer"><span class="ach-reward">${hidden ? '??? XP' : achievement.reward}</span><span class="ach-state">${unlocked ? 'Открыто' : unknown ? 'Нет данных' : hidden ? 'Секретно' : 'Заблокировано'}</span></div>`;
+        card.innerHTML = `<div class="ach-top"><span class="ach-code">${achievement.code}</span><span class="rarity-pill ${rarityClass}">${rarity}</span></div><div class="ach-symbol">${achievementIcon(achievement)}</div><h3 class="ach-title">${name}</h3><p class="ach-desc">${description}</p><div class="ach-footer"><span class="ach-reward">${hidden ? '??? XP' : 'Архивная веха'}</span><span class="ach-state">${unlocked ? 'Открыто' : unknown ? 'Нет данных' : hidden ? 'Секретно' : 'Заблокировано'}</span></div>`;
         fragment.append(card);
         visibleCount++;
     });
@@ -307,8 +312,8 @@ function renderWardrobe() {
             button.className = `cosmetic-card ${unlocked ? 'unlocked' : verify ? 'verify' : 'locked'}`;
             button.disabled = !unlocked && !verify;
             button.innerHTML = `<span class="cosmetic-info"><span class="c-name">${escapeHTML(item.name)}</span><span class="c-source">${escapeHTML(item.req || item.desc)}${verify ? ' · Допуск проверит бот' : ''}</span></span><span class="cosmetic-action">${unlocked ? group.action + ' ↗' : verify ? 'Проверить' : 'Закрыто'}</span>`;
-            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Скопировать команду' : 'Заблокировано'}`);
-            button.addEventListener('click', () => copyCmd(group.command + item.name));
+            button.setAttribute('aria-label', `${group.label} ${item.name}. ${unlocked || verify ? 'Выбрать' : 'Заблокировано'}`);
+            button.addEventListener('click', () => document.dispatchEvent(new CustomEvent('sector:wear',{detail:{slot:group.id==='titles-container'?'title':'badge',value:item.name}})));
             fragment.append(button);
         });
         container.replaceChildren(fragment);
@@ -328,14 +333,14 @@ async function loadLeaderboard() {
         if (data?.source !== 'd1' || !Array.isArray(data.items)) throw new Error('ranking-source');
         const list = data.items.map(value => ({
             user: String(value?.user || ''),
-            xp: safeNumber(value?.lab_xp ?? value?.xp),
-            isotopes: safeNumber(value?.lab_isotopes ?? value?.isotopes)
-        })).filter(item => /^[a-z0-9_]{3,25}$/.test(item.user) && item.user !== 'kriptonilya36' && item.xp > 0).sort((a,b) => b.xp - a.xp).slice(0,10);
+            xp: safeNumber(value?.life),
+            rep:safeNumber(value.rep),achievements:safeNumber(value.achievements)
+        })).filter(item => /^[a-z0-9_]{3,25}$/.test(item.user) && item.user !== 'kriptonilya36').slice(0,10);
         const fragment = document.createDocumentFragment();
         list.forEach((item, index) => {
             const row = document.createElement('tr');
             const level = calcLevel(item.xp);
-            const values = [String(index + 1).padStart(2,'0'), '@' + item.user, `Ур. ${level} · ${RANK_TITLES[level - 1]}`, `${item.xp.toLocaleString('ru-RU')} XP`, `${item.isotopes} Kr`];
+            const values = [String(index + 1).padStart(2,'0'), '@' + item.user, `Ур. ${level} · ${RANK_TITLES[Math.min(19,level - 1)]}`, item.rep,item.achievements];
             values.forEach((value, column) => {
                 const cell = document.createElement('td');
                 cell.textContent = value;
@@ -349,27 +354,13 @@ async function loadLeaderboard() {
         body.replaceChildren(fragment);
         if (!list.length) body.innerHTML = '<tr><td colspan="5" class="table-message">Рейтинг D1 пока пуст.</td></tr>';
     } catch {
-        body.innerHTML = '<tr><td colspan="5" class="table-message">Не удалось получить рейтинг. <button type="button" class="text-button" onclick="loadLeaderboard()">Попробовать снова</button></td></tr>';
-    } finally { clearTimeout(timeout); }
+        body.innerHTML = '<tr><td colspan="5" class="table-message">Не удалось получить рейтинг. <button type="button" class="text-button" id="retry-ranking">Попробовать снова</button></td></tr>';
+    } finally { el('retry-ranking')?.addEventListener('click',loadLeaderboard);clearTimeout(timeout); }
 }
 
-// During migration no browser-side capsule creation or balance writes are allowed.
-function checkCapsuleAvailability() {
-    const button = el('capsule-btn');
-    if (!button) return;
-    button.disabled = true;
-    button.textContent = 'Капсулы на обслуживании';
-    textAt('capsule-status-desc', 'Капсулы вернутся после подключения безопасной выдачи через D1 и бота V4.');
-}
-function openCapsuleModal() {
-    copyToast('Капсулы временно отключены: идёт переход на D1.');
-}
-function closeCapsuleModal() {
-    if (typeof window.hideModal === 'function') window.hideModal('capsule-modal');
-    else if (el('capsule-modal')) { el('capsule-modal').style.display = 'none'; el('capsule-modal').setAttribute('aria-hidden', 'true'); }
-}
-function copyModalCode() { copyToast('Выдача кодов временно отключена.'); }
-
+function checkCapsuleAvailability(){document.dispatchEvent(new Event('sector:refresh'))}
+function openCapsuleModal(){const target=el('games');target.open=true;target.scrollIntoView({block:'start'})}
+function closeCapsuleModal(){el('games').open=false}
 async function copyCmd(command) {
     const value = String(command || '').trim();
     if (!value) return;
@@ -508,7 +499,7 @@ window.kripton = Object.freeze({
                 id:achievement.id, code:achievement.code, group:achievement.group,
                 name:secret ? 'Засекреченный протокол' : achievement.name,
                 description:secret ? 'Условие скрыто. Особый протокол станет известен после открытия вехи.' : achievement.desc,
-                reward:secret ? '??? XP' : achievement.reward,
+                reward:secret ? '??? XP' : 'Архивная веха',
                 unlocked, secret, unknown
             };
         });
@@ -519,7 +510,7 @@ else initializeKripton();
 
 let profileRefreshTimer;
 function refreshProfileWhenVisible() {
-    if (document.visibilityState === 'hidden' || !hasProfile || Date.now() - lastProfileRefresh < 40000) return;
+    if (window.privateDossier||document.visibilityState === 'hidden' || !hasProfile || Date.now() - lastProfileRefresh < 40000) return;
     lastProfileRefresh = Date.now();
     loadUserData(userData.username, false, true);
 }

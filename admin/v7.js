@@ -79,7 +79,7 @@ const start=Number(u.searchParams.get('from')||0),offset=Number(u.searchParams.g
 check(Number.isSafeInteger(start)&&Number.isSafeInteger(offset)&&offset>=0)
 return {items:(await rows(db,'SELECT l.receipt,l.kind,l.at,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id WHERE l.pid=? AND l.at>=? ORDER BY l.rev DESC LIMIT 20 OFFSET ?',w.pid,start,offset)).map(x=>({...JSON.parse(x.receipt),kind:x.kind,at:x.at,status:x.status}))}
 }
-check(p==='/v7/action'&&m==='POST'&&['settings','experiment','capsule','pet','sample','buy','craft','recycle','contribute'].includes(b.kind)&&/^[a-f0-9-]{36}$/.test(b.id)&&Object.keys(b).every(k=>['id','kind','arg'].includes(k)))
+check(p==='/v7/action'&&m==='POST'&&['wear','settings','experiment','capsule','pet','sample','buy','craft','recycle','contribute'].includes(b.kind)&&/^[a-f0-9-]{36}$/.test(b.id)&&Object.keys(b).every(k=>['id','kind','arg'].includes(k)))
 return apply(db,uid,'web:'+uid+':'+b.id,b.kind,b.arg??null,t)
 }
 export async function api(req,env,u,t,admin){

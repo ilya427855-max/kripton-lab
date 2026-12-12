@@ -17,7 +17,7 @@ export function daily(w,c,t){
 const d=JSON.parse(w.data),[day,week]=dateKeys(t,c.timezone)
 if(d.day?.key!==day)d.day={key:day,chat:0,pet:0,sample:0,rep:0,event:0,quests:[],capsule:0,experiment:0}
 if(d.week?.key!==week)d.week={key:week,chat:0,pet:0,event:0,craft:0,quests:[]}
-return {materials:0,inventory:{},pets:0,events:0,seasons:[],grants:[],settings:{hud:false,public:false,risk:false,specialty:specialties[0]},...d}
+return {experiments:0,accidents:0,materials:0,inventory:{},pets:0,events:0,seasons:[],grants:[],settings:{hud:false,public:false,risk:false,specialty:specialties[0]},...d}
 }
 export const wallet=(db,uid)=>one(db,'SELECT w.*,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',uid)
 export async function currentEvent(db,t){
@@ -84,8 +84,15 @@ flag('sample');check(day.sample<(day.windows||0),'NO_SAMPLE',409);day.sample++;p
 flag(kind);check(d.settings.risk,'OPT_IN',403)
 const g=c[kind];check(w.xp>=g.min_balance_xp,'BALANCE',409)
 check(day[kind]<g.daily_cap&&t>=(d[kind]||0),'COOLDOWN',429)
+if(kind==='experiment')d.experiments++
 day[kind]++;d[kind]=t+g.cooldown_seconds
 const o=outcome(g,draw());cost=g.cost_xp;payout=o.payout_xp;label=o.name
+}else if(kind==='wear'){
+const titles=['Стажёр','Лаборант',d.days>=10&&'Следопыт бункера',d.experiments>=25&&'Укротитель Плазмы',level(w.life)>=20&&'Создатель Вселенной',level(w.life)>=20&&'Верховный Архитектор Сингулярности',d.legacyTitle||d.title]
+const marks=['[Стажёр]',d.pets>=15&&'[🐾]',level(w.life)>=10&&'[⚡]',d.legacyBadge||d.badge]
+check(['title','badge'].includes(arg?.slot)&&typeof arg.value==='string'&&(!arg.value||(arg.slot==='title'?titles:marks).includes(arg.value)),'LOCKED',403)
+d.legacyTitle??=d.title||'';d.legacyBadge??=d.badge||''
+d[arg.slot]=arg.value
 }else if(kind==='settings'){
 check(arg&&['hud','public','risk'].every(k=>typeof arg[k]==='boolean')&&specialties.includes(arg.specialty))
 d.settings={hud:arg.hud,public:arg.public,risk:arg.risk,specialty:arg.specialty}

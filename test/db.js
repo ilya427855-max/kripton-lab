@@ -13,7 +13,7 @@ INSERT INTO kr36_v4_balances VALUES(${i},500,10,0);`)
 db.exec(schema);db.exec(schema)
 const c=structuredClone(defaults)
 c.safe=false;c.mode='normal';c.flags.capsule=true;c.flags.experiment=true
-db.prepare("INSERT INTO v7_config VALUES(2,?,'test',1)").run(JSON.stringify(c));db.exec("UPDATE v7_control SET v=2;UPDATE v7_wallet SET data=json_set(data,'$.settings',json_object('risk',1,'hud',1))")
+db.prepare("INSERT INTO v7_config VALUES(2,?,'test',1)").run(JSON.stringify(c));db.exec("UPDATE v7_control SET v=2;UPDATE v7_wallet SET data=json_set(data,'$.settings',json_object('risk',1,'hud',1,'specialty','Инженер'))")
 return {db,prepare(q){return {bind(...args){
 const stmt=db.prepare(q)
 return {first:()=>stmt.get(...args)??null,all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}

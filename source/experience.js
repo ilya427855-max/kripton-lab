@@ -1,6 +1,6 @@
 'use strict';
 let soundEnabled=true;
-try { soundEnabled=localStorage.getItem('kripton_lab_reactor_sound')!=='off'; } catch {}
+try { soundEnabled=localStorage.getItem('kripton_lab_reactor_sound')==='on'; } catch {}
 let audioContext;
 let lastReactorSound=0;
 function updateSoundControl(){

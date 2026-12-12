@@ -10,7 +10,10 @@
     else{const theme=localStorage.getItem('kripton_lab_theme_v1'),snow=localStorage.getItem('kripton_lab_snow_v2');if(modes.has(theme))state.theme=theme;if(snow==='off')state.snow=false;if(snow==='calm')state.motion=false;}
   }catch{}
   const reduced=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
-  const modeAt=now=>state.theme==='auto'?(now>=START&&now<END?'winter':'standard'):state.theme;
+  let allowed=true,custom=false,count=48,theme='auto'
+  try{custom=!!localStorage.getItem(KEY)||!!localStorage.getItem('kripton_lab_snow_v2')}catch{}
+  if(!custom&&reduced.matches)state.snow=false
+  const modeAt=now=>state.theme==='auto'?theme!=='auto'?theme:(now>=START&&now<END?'winter':'standard'):state.theme;
   const moving=()=>state.motion&&(!reduced.matches||state.motionOverride);
   function apply(now){const d=document.documentElement.dataset;d.kr36Theme=modeAt(now);for(const k of keys)d['kr36'+k[0].toUpperCase()+k.slice(1)]=(k==='motion'?moving():state[k])?'on':'off';d.kr36PageHidden=String(Boolean(document.hidden));}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true;}catch{return false;}}
@@ -20,7 +23,35 @@
     const panel=byId('kr36-season'),select=byId('kr36-theme-select'),title=byId('kr36-season-title'),time=byId('kr36-season-time'),kicker=byId('kr36-season-kicker'),note=byId('kr36-switch-note'),reset=byId('kr36-reset-theme');
     if(!panel||!select||!title||!time||!kicker||!note||!reset)return;
     const buttons=[...panel.querySelectorAll('[data-kr36-effect]')];let storageFailed=false;
-    function refresh(){
+    const toggle=byId('weather'),canvas=byId('flakes'),ctx=canvas.getContext('2d')
+    let raf,last=0,particles=[]
+    function paint(ms){
+      if(canvas.hidden||document.hidden)return
+      if(ms-last>=40||!last){
+        last=ms;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#edfaff'
+        for(const f of particles){
+          f.y=(f.y+f.v)%canvas.height
+          ctx.globalAlpha=f.alpha;ctx.beginPath();ctx.arc(f.x+6*Math.sin(f.y*.013),f.y,f.v,0,Math.PI*2);ctx.fill()
+        }
+      }
+      if(moving())raf=requestAnimationFrame(paint)
+    }
+    function flakes(){
+      cancelAnimationFrame(raf)
+      const on=allowed&&state.snow&&modeAt(Date.now())==='winter'
+      toggle.disabled=!allowed
+      toggle.setAttribute('aria-pressed',String(on))
+      toggle.setAttribute('aria-label',on?'Выключить снег':'Включить снег')
+      canvas.hidden=!on;particles=[];canvas.width=canvas.height=0
+      if(!on||document.hidden)return
+      canvas.width=innerWidth;canvas.height=innerHeight;last=0
+      particles=Array.from({length:innerWidth<600?Math.min(count,28):count},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,v:.7+Math.random()*1.5,alpha:.4+Math.random()*.5}))
+      paint(performance.now())
+    }
+    toggle.addEventListener('click',()=>{state.snow=canvas.hidden;if(state.snow&&modeAt(Date.now())!=='winter')state.theme='winter';custom=true;persist()})
+    window.addEventListener('resize',flakes)
+    window.addEventListener('sector:weather',({detail:c})=>{allowed=c.flags.snow;count=c.snow.intensity;theme=c.snow.theme;if(!custom)state.snow=!reduced.matches&&c.snow.default;refresh()})
+    function refresh(){flakes()
       const now=Date.now(),winter=modeAt(now)==='winter';apply(now);select.value=state.theme;
       kicker.textContent='ОФОРМЛЕНИЕ САЙТА';
       title.textContent='Настройки оформления';
@@ -31,10 +62,10 @@
       for(const b of buttons){const k=b.dataset.kr36Effect;if(!keys.includes(k))continue;const active=winter&&(k==='motion'?state.snow&&moving():state[k]);b.disabled=false;b.setAttribute('aria-checked',String(active));b.querySelector('.kr36-switch-state').textContent=active?'ВКЛ':'ВЫКЛ';}
       note.textContent=(storageFailed?'Браузер не сохраняет настройки. ':'')+(!winter?'Нажми любой эффект, чтобы включить новогоднее оформление.':!state.snow?'Снег выключен. Нажми «Движение снега», чтобы включить его вместе со снегопадом.':reduced.matches&&!state.motionOverride?'Windows или браузер ограничивает анимации. Нажми «Движение снега», чтобы разрешить её на этом сайте.':'Эффекты не влияют на прогресс и награды. Настройки только в этом браузере.');
     }
-    function persist(){storageFailed=!save();refresh();}
+    function persist(){custom=true;storageFailed=!save();refresh();}
     select.addEventListener('change',()=>{if(modes.has(select.value)){state.theme=select.value;persist();}});
     for(const b of buttons)b.addEventListener('click',()=>{const k=b.dataset.kr36Effect;if(!keys.includes(k))return;const winter=modeAt(Date.now())==='winter';const active=winter&&(k==='motion'?state.snow&&moving():state[k]);if(!winter)state.theme='winter';if(k==='motion'){state.motion=!active;state.motionOverride=!active;if(!active)state.snow=true;}else{state[k]=!active;}persist();});
-    reset.addEventListener('click',()=>{state=defaults();persist();});
+    reset.addEventListener('click',()=>{state=defaults();state.snow=!reduced.matches;persist();});
     for(const b of document.querySelectorAll('[data-kr36-idea]'))b.addEventListener('click',()=>{
       const category=byId('suggestion-category'),subject=byId('suggestion-title'),detail=byId('suggestion-detail'),preview=byId('suggestion-preview'),status=byId('suggestion-status');
       if(!category||!subject||!detail||!preview||!status)return;

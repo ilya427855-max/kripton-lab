@@ -1,6 +1,6 @@
 import {check,level,levels,ranks,badges} from './catalog.js'
 import {sql,one,rows,hash,apply,daily,wallet,health,currentEvent} from './economy.js'
-const aliases={profile:'профиль',level:'уровень',бал:'баланс',xp:'баланс',balance:'баланс',котик:'кот',cat:'кот',experiment:'эксперимент',help:'помощь',команды:'помощь',register:'регистрация',top:'топ',shop:'магазин',погладить:'ласка',квесты:'задания',ачивки:'достижения'}
+const aliases={досье:'профиль',допуск:'уровень',lvl:'уровень',лидеры:'топ',exp:'эксперимент',опыт:'эксперимент',сайт:'помощь',терминал:'помощь',web:'помощь',link:'помощь',крафт:'магазин',рынок:'магазин',мята:'магазин',тревога:'магазин',диверсия:'магазин',кофе:'магазин',сброс:'магазин',титул:'профиль',значок:'профиль',код:'капсула',кормить:'ласка',покормить:'ласка',кусь:'ласка',синхрон:'профиль',profile:'профиль',level:'уровень',бал:'баланс',xp:'баланс',balance:'баланс',котик:'кот',cat:'кот',experiment:'эксперимент',help:'помощь',команды:'помощь',register:'регистрация',top:'топ',shop:'магазин',погладить:'ласка',квесты:'задания',ачивки:'достижения'}
 const site='https://ilya427855-max.github.io/kripton-lab/'
 export async function service(req,env,b,t,name){
 const key=name==='bot'?env.KR36_BOT_TOKEN:env.KR36_OVERLAY_TOKEN
