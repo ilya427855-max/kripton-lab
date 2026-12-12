@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const STORE='kr36_v4_pending_grant_v1';
-let selected=null, economy=null, pending=null, storageError=false, busy=false, authenticated=false, lookupSeq=0;
+let selected=null, economy=null, pending=null, storageError=false, busy=false, authenticated=false, lookupSeq=0, direction=1;
 const status=t=>{$('status').textContent=t};
 const fmt=n=>Number(n).toLocaleString('ru-RU');
 const signed=n=>(n>0?'+':'')+fmt(n);
@@ -20,8 +20,9 @@ function readPending(){
 }
 function controls(){
  const locked=!authenticated||busy||!!pending||storageError;
- const dx=Number($('xp').value),dk=Number($('kr').value),debit=dx<0||dk<0;
- const valid=!!selected&&Number.isSafeInteger(dx)&&Number.isSafeInteger(dk)&&Math.abs(dx)<=100000&&Math.abs(dk)<=10000&&(dx!==0||dk!==0)&&selected.xp+dx>=0&&selected.isotopes+dk>=0&&selected.xp+dx<=2147483647&&selected.isotopes+dk<=2147483647;
+ const dx=direction*Number($('xp').value),dk=direction*Number($('kr').value),debit=direction===-1;
+ $('credit-mode').setAttribute('aria-pressed',String(direction===1));$('debit-mode').setAttribute('aria-pressed',String(debit));
+ const valid=!!selected&&Number($('xp').value)>=0&&Number($('kr').value)>=0&&Number.isSafeInteger(dx)&&Number.isSafeInteger(dk)&&Math.abs(dx)<=100000&&Math.abs(dk)<=10000&&(dx!==0||dk!==0)&&selected.xp+dx>=0&&selected.isotopes+dk>=0&&selected.xp+dx<=2147483647&&selected.isotopes+dk<=2147483647;
  $('submit').disabled=locked||!valid||economy?.can_grant!==true||(debit&&economy?.can_debit!==true);
  $('debit-mode').disabled=locked||economy?.can_debit!==true;
  $('credit-mode').disabled=locked;
@@ -35,7 +36,7 @@ function controls(){
  $('pending-info').textContent=pending?'Операция ожидает подтверждения: @'+pending.login+' · '+signed(pending.xp)+' XP · '+signed(pending.isotopes)+' Kr-36 · ID '+pending.id+'. Повтор использует тот же ID.':'';
  $('retry').disabled=!authenticated||busy||!pending;
 }
-function loginUI(){authenticated=false;selected=null;economy=null;lookupSeq++;$('panel').hidden=true;$('login').hidden=false;controls()}
+function loginUI(){authenticated=false;selected=null;economy=null;lookupSeq++;$('panel').hidden=true;$('login').hidden=false;controls();bulkControls()}
 async function loadEconomy(){
  economy=null;controls();
  try{
@@ -84,7 +85,7 @@ async function refresh(){
  const failure=results.find(r=>r.status==='rejected');if(failure)status('Часть данных недоступна: '+failure.reason.message);
 }
 async function initialize(){
- try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();await refresh();await Promise.allSettled([loadIdentities(),loadViewers(0)])}
+ try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();bulkControls();await refresh();await Promise.allSettled([loadIdentities(),loadViewers(0)])}
  catch(e){loginUI();status(e.message==='Требуется вход'?'':e.message)}
 }
 async function sendPending(){
@@ -97,7 +98,7 @@ async function sendPending(){
   confirmed=true;
   const stored=localStorage.getItem(STORE);
   if(stored&&JSON.parse(stored).id===b.id)localStorage.removeItem(STORE);
-  readPending();$('reward').reset();
+  readPending();$('reward').reset();direction=1;
   status((r.replay?'Операция уже выполнена; повторного начисления нет.':'Изменение баланса выполнено.')+' Баланс после: '+fmt(q.xp_after)+' XP / '+fmt(q.isotopes_after)+' Kr-36.');
  }catch(e){status(confirmed?'Начисление подтверждено, но локальная квитанция не очищена. Повтор безопасен с тем же ID.':'Ответ не подтверждён: '+e.message+'. Не создавайте новую награду; используйте повтор той же операции.')}
  finally{busy=false;controls()}
@@ -108,7 +109,7 @@ $('target').addEventListener('input',()=>{lookupSeq++;selected=null;$('profile')
 $('reward').addEventListener('submit',async e=>{
  e.preventDefault();if(!authenticated||busy||!selected||economy?.can_grant!==true)return;
  readPending();controls();if(pending||storageError)return;
- const b={id:crypto.randomUUID(),login:selected.login,profile_id:selected.profile_id,xp:Number($('xp').value),isotopes:Number($('kr').value),reason:$('reason').value.trim()};
+ const b={id:crypto.randomUUID(),login:selected.login,profile_id:selected.profile_id,xp:direction*Number($('xp').value),isotopes:direction*Number($('kr').value),reason:$('reason').value.trim()};
  if(!validPending(b)){status('Проверьте размер награды и причину.');return}
  if($('submit').disabled)return;
  if(!confirm('Изменить баланс @'+b.login+': '+signed(b.xp)+' XP / '+signed(b.isotopes)+' Kr-36? После операции: '+fmt(selected.xp+b.xp)+' XP / '+fmt(selected.isotopes+b.isotopes)+' Kr-36.'))return;
@@ -166,8 +167,8 @@ $('identity-refresh').addEventListener('click',()=>{if(!identityBusy)loadIdentit
 
 
 for(const id of ['xp','kr'])$(id).addEventListener('input',controls);
-$('credit-mode').addEventListener('click',()=>{for(const id of ['xp','kr'])$(id).value=Math.abs(Number($(id).value)||0);controls()});
-$('debit-mode').addEventListener('click',()=>{for(const id of ['xp','kr'])$(id).value=-Math.abs(Number($(id).value)||0);controls();$('xp').focus()});
+$('credit-mode').addEventListener('click',()=>{direction=1;controls()});
+$('debit-mode').addEventListener('click',()=>{direction=-1;controls();$('xp').focus()});
 let viewerPage=0,viewerSeq=0;
 async function loadViewers(page=0){
  const seq=++viewerSeq,q=$('viewers-query').value;
