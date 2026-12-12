@@ -1,5 +1,5 @@
 'use strict';
-    const FIREBASE_BASE_URL = "https://kripton-lab-db-default-rtdb.europe-west1.firebasedatabase.app/";
+    const PUBLIC_API = "https://kripton-lab-admin.ilya427855.workers.dev/public/v4/";
 
     const XP_THRESHOLDS = [
         0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 
@@ -85,8 +85,6 @@ let activeCatFilter = 'ALL';
 let activeStatusFilter = 'ALL';
 let profileRequest = 0;
 let lastProfileRefresh = 0;
-let capsuleBusy = false;
-let pendingCapsuleCommand = '';
 let toastTimer;
 const el = id => document.getElementById(id);
 const normalizeUser = name => String(name || '').trim().toLowerCase().replace(/^@/, '');
@@ -129,16 +127,17 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-        const response = await fetch(`${FIREBASE_BASE_URL}users/${encodeURIComponent(cleanUser)}.json?t=${Date.now()}`, {
-            cache: 'no-cache', signal: controller.signal
+        const response = await fetch(`${PUBLIC_API}profile?login=${encodeURIComponent(cleanUser)}`, {
+            cache: 'no-cache', credentials: 'omit', signal: controller.signal
         });
-        if (!response.ok) throw new Error(`firebase-${response.status}`);
+        if (!response.ok) throw new Error(`d1-${response.status}`);
         const cloudData = await response.json();
         if (request !== profileRequest) return;
         if (!cloudData || typeof cloudData !== 'object' || Array.isArray(cloudData)) {
-            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье пока нет. Напишите !профиль в чате трансляции.', background ? 'stale' : 'empty');
+            setSyncStatus(background ? 'Нет свежего досье. Показаны последние загруженные данные.' : 'Досье пока нет в D1. Регистрация новых профилей откроется после подключения бота V4.', background ? 'stale' : 'empty');
             return;
         }
+        if (cloudData.source !== 'd1' || cloudData.user !== cleanUser) throw new Error('dossier-source');
         userData = {
             username: typeof cloudData.user === 'string' && cloudData.user.trim() ? cloudData.user : cleanUser,
             xp: safeNumber(cloudData.lab_xp ?? cloudData.xp),
@@ -171,7 +170,7 @@ async function loadUserData(targetUser, updateUrl = false, background = false) {
         checkCapsuleAvailability();
         const updated = userData.lastUpdated > 0 ? new Date(userData.lastUpdated < 1e12 ? userData.lastUpdated * 1000 : userData.lastUpdated) : null;
         const updatedLabel = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-        setSyncStatus(updatedLabel ? 'Данные бота: ' + updatedLabel : 'Досье синхронизировано · ' + new Date().toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}), 'success');
+        setSyncStatus('D1 · ' + (cloudData.mode === 'maintenance' ? 'обслуживание · ' : '') + (updatedLabel ? 'Баланс обновлён: ' + updatedLabel : 'Досье загружено'), 'success');
         document.dispatchEvent(new CustomEvent('kripton:profile', {detail:{username:userData.username, level:userData.level}}));
     } catch (error) {
         if (request !== profileRequest) return;
@@ -323,14 +322,15 @@ async function loadLeaderboard() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-        const response = await fetch(`${FIREBASE_BASE_URL}users.json?t=${Date.now()}`, {cache:'no-cache', signal:controller.signal});
+        const response = await fetch(`${PUBLIC_API}leaderboard`, {cache:'no-cache', credentials:'omit', signal:controller.signal});
         if (!response.ok) throw new Error('ranking-unavailable');
         const data = await response.json();
-        const list = Object.entries(data && typeof data === 'object' ? data : {}).map(([key, value]) => ({
-            user: String(value?.user || key),
+        if (data?.source !== 'd1' || !Array.isArray(data.items)) throw new Error('ranking-source');
+        const list = data.items.map(value => ({
+            user: String(value?.user || ''),
             xp: safeNumber(value?.lab_xp ?? value?.xp),
             isotopes: safeNumber(value?.lab_isotopes ?? value?.isotopes)
-        })).filter(item => item.user.toLowerCase() !== 'kriptonilya36' && item.xp > 0).sort((a,b) => b.xp - a.xp).slice(0,10);
+        })).filter(item => /^[a-z0-9_]{3,25}$/.test(item.user) && item.user !== 'kriptonilya36' && item.xp > 0).sort((a,b) => b.xp - a.xp).slice(0,10);
         const fragment = document.createDocumentFragment();
         list.forEach((item, index) => {
             const row = document.createElement('tr');
@@ -347,70 +347,28 @@ async function loadLeaderboard() {
             fragment.append(row);
         });
         body.replaceChildren(fragment);
-        if (!list.length) body.innerHTML = '<tr><td colspan="5" class="table-message">Рейтинг пока пуст. Начните с команды !профиль в чате.</td></tr>';
+        if (!list.length) body.innerHTML = '<tr><td colspan="5" class="table-message">Рейтинг D1 пока пуст.</td></tr>';
     } catch {
         body.innerHTML = '<tr><td colspan="5" class="table-message">Не удалось получить рейтинг. <button type="button" class="text-button" onclick="loadLeaderboard()">Попробовать снова</button></td></tr>';
     } finally { clearTimeout(timeout); }
 }
 
+// During migration no browser-side capsule creation or balance writes are allowed.
 function checkCapsuleAvailability() {
     const button = el('capsule-btn');
     if (!button) return;
-    button.disabled = !hasProfile || capsuleBusy;
-    button.textContent = !hasProfile ? 'Введите Twitch-ник' : capsuleBusy ? 'Синтез кода…' : 'Вскрыть капсулу';
-    textAt('capsule-status-desc', hasProfile ? 'Получите код и отправьте его боту в чат трансляции.' : 'Загрузите Twitch-профиль, чтобы получить код для бота.');
+    button.disabled = true;
+    button.textContent = 'Капсулы на обслуживании';
+    textAt('capsule-status-desc', 'Капсулы вернутся после подключения безопасной выдачи через D1 и бота V4.');
 }
-
-async function openCapsuleModal() {
-    if (!hasProfile) {
-        copyToast('Сначала загрузите свой Twitch-профиль.');
-        window.focusProfile?.();
-        return;
-    }
-    if (capsuleBusy) return;
-    const modal = el('capsule-modal');
-    if (!modal) return;
-    capsuleBusy = true;
-    pendingCapsuleCommand = '';
-    checkCapsuleAvailability();
-    textAt('modal-code-display', 'СИНТЕЗ КОДА…');
-    textAt('modal-cmd-text', 'Устанавливаем связь с лабораторией');
-    modal.dataset.state = 'loading';
-    const copyButton = el('capsule-copy-btn') || modal.querySelector('[onclick*="copyModalCode"]');
-    if (copyButton) copyButton.disabled = true;
-    if (typeof window.showModal === 'function') window.showModal('capsule-modal');
-    else { modal.style.display = 'flex'; modal.setAttribute('aria-hidden', 'false'); }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-        const bytes = new Uint8Array(4);
-        crypto.getRandomValues(bytes);
-        const token = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('').toUpperCase();
-        const response = await fetch(`${FIREBASE_BASE_URL}capsules/${token}.json`, {
-            method:'PUT', headers:{'Content-Type':'application/json'}, signal:controller.signal,
-            body:JSON.stringify({user:normalizeUser(userData.username), date:new Date().toISOString().slice(0,10), claimed:false})
-        });
-        if (!response.ok) throw new Error('capsule-write-failed');
-        pendingCapsuleCommand = `!код KRP-${token}`;
-        textAt('modal-code-display', `KRP-${token}`);
-        textAt('modal-cmd-text', pendingCapsuleCommand);
-        modal.dataset.state = 'ready';
-        if (copyButton) copyButton.disabled = false;
-    } catch {
-        textAt('modal-code-display', 'НЕТ СВЯЗИ');
-        textAt('modal-cmd-text', 'Код не создан. Закройте окно и попробуйте ещё раз.');
-        modal.dataset.state = 'error';
-    } finally {
-        clearTimeout(timeout);
-        capsuleBusy = false;
-        checkCapsuleAvailability();
-    }
+function openCapsuleModal() {
+    copyToast('Капсулы временно отключены: идёт переход на D1.');
 }
 function closeCapsuleModal() {
     if (typeof window.hideModal === 'function') window.hideModal('capsule-modal');
     else if (el('capsule-modal')) { el('capsule-modal').style.display = 'none'; el('capsule-modal').setAttribute('aria-hidden', 'true'); }
 }
-function copyModalCode() { if (pendingCapsuleCommand) return copyCmd(pendingCapsuleCommand); }
+function copyModalCode() { copyToast('Выдача кодов временно отключена.'); }
 
 async function copyCmd(command) {
     const value = String(command || '').trim();
