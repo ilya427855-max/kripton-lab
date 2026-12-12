@@ -30,7 +30,7 @@ async function loadEconomy(){
  economy=null;controls();
  try{
   economy=await api('/api/v4/economy');
-  $('economy').textContent=economy.can_grant===true?'Экономика активна: начисления выполняются непосредственно в D1.':'Режим '+economy.mode+': начисления заблокированы. Чтение балансов доступно.';
+  $('economy').textContent='Игровой режим: '+economy.mode+' · '+(economy.can_grant===true?'Ручные начисления доступны.':'Ручные начисления заблокированы.');
   $('totals').textContent=fmt(economy.profiles)+' профилей · '+fmt(economy.total_xp)+' XP · '+fmt(economy.total_kr36)+' Kr-36 · Защита '+economy.reward_triggers+'/2';
  }catch(e){$('economy').textContent='Экономика недоступна: '+e.message;$('totals').textContent='';throw e}
  finally{controls()}
