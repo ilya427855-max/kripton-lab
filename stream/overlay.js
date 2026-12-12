@@ -1,5 +1,10 @@
 import { mount } from './cat.js';
 const channel = location.pathname.slice(1);
+function rendered(kind) {
+  requestAnimationFrame(() =>
+    fetch('/rendered', { method: 'POST', body: JSON.stringify({ kind, channel }) }).catch(() => {}),
+  );
+}
 const by = (s) => document.querySelector(s);
 const cat = ['all', 'cat'].includes(channel) ? mount(by('#mascot')) : null;
 let audio,
@@ -45,6 +50,7 @@ function show() {
   by('p').textContent = card.text;
   by('progress').value = card.progress;
   by('section').hidden = false;
+  rendered('hud');
   hud = setTimeout(() => {
     by('section').hidden = true;
     hud = 0;
@@ -63,7 +69,10 @@ async function message(x) {
   by('section').style.left = s.side === 'left' ? '28px' : 'auto';
   by('section').style.transformOrigin = 'top ' + s.side;
   by('#mascot').style.transform = 'scale(' + s.scale + ')';
-  if (x.reaction) cat?.send(x.reaction.detail);
+  if (x.reaction && cat) {
+    cat.send(x.reaction.detail);
+    rendered('reaction');
+  }
   if (x.hud) {
     queue = queue.concat(x.hud).slice(0, 6);
     show();
@@ -94,6 +103,7 @@ async function message(x) {
     by('aside').textContent = captions[k] || '';
   };
   fx(kind);
+  rendered('effect');
   if (kind === 'protocol36') {
     let i = 0;
     phase = setInterval(() => fx(['freeze', 'energy_pulse', 'anomaly'][i++ % 3]), 6000);
@@ -104,6 +114,7 @@ async function message(x) {
     audio.volume = s.volume;
     try {
       await audio.play();
+      rendered('audio');
     } catch {
       clear();
       return;

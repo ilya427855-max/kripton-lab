@@ -7,6 +7,7 @@ export async function refreshChannel(env, t) {
     if (!token || t >= until) {
       const resp = await fetch('https://id.twitch.tv/oauth2/token', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           client_id: env.TWITCH_CLIENT_ID,
           client_secret: env.TWITCH_CLIENT_SECRET,
@@ -19,7 +20,10 @@ export async function refreshChannel(env, t) {
       token = data.access_token;
       until = t + data.expires_in - 600;
     }
-    const options = { headers: { Authorization: 'Bearer ' + token, 'Client-Id': env.TWITCH_CLIENT_ID } };
+    const options = {
+      headers: { Authorization: 'Bearer ' + token, 'Client-Id': env.TWITCH_CLIENT_ID },
+      signal: AbortSignal.timeout(4000),
+    };
     const [users, streams] = await Promise.all(
       ['users?id=', 'streams?user_id='].map((path) =>
         fetch('https://api.twitch.tv/helix/' + path + encodeURIComponent(env.TWITCH_OWNER_ID), {
@@ -36,7 +40,9 @@ export async function refreshChannel(env, t) {
     const verified = channel?.id === env.TWITCH_OWNER_ID && channel.login === 'kriptonilya36';
     const live =
       verified &&
-      (await streams.json()).data.some((x) => x.user_id === env.TWITCH_OWNER_ID && x.type === 'live');
+      (await streams.json()).data.some(
+        (x) => x.user_id === env.TWITCH_OWNER_ID && x.type === 'live',
+      );
     await sql(
       env.DB,
       "INSERT OR REPLACE INTO v7_heartbeat VALUES('twitch',?,?)",
@@ -48,6 +54,10 @@ export async function refreshChannel(env, t) {
   }
 }
 export async function channel(db, t) {
-  const record = await one(db, "SELECT detail FROM v7_heartbeat WHERE name='twitch' AND at>?", t - 420);
+  const record = await one(
+    db,
+    "SELECT detail FROM v7_heartbeat WHERE name='twitch' AND at>?",
+    t - 420,
+  );
   return record ? JSON.parse(record.detail) : { verified: false, live: null };
 }

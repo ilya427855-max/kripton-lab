@@ -12,6 +12,7 @@ const seen = new Set(existsSync(journal) ? readFileSync(journal, 'utf8').trim().
 const clients = new Map(),
   host = '127.0.0.1:17336',
   channels = ['all', 'cat', 'hud', 'effects'];
+const rendered = {};
 let running,
   last = 0,
   stop = -1;
@@ -54,7 +55,7 @@ function handler(req, res) {
   )
     return reject();
   if (
-    path === '/done' &&
+    (path === '/done' || path === '/rendered') &&
     req.method === 'POST' &&
     req.headers.origin === 'http://' + host &&
     Number(req.headers['content-length']) <= 200
@@ -63,6 +64,13 @@ function handler(req, res) {
     req.on('data', (b) => (body += b));
     req.on('end', async () => {
       try {
+        if (path === '/rendered') {
+          const { kind, channel } = JSON.parse(body);
+          if (!clients.has(channel) || !['hud', 'reaction', 'audio', 'effect'].includes(kind))
+            return reject();
+          rendered[kind] = now();
+          return res.end('ok');
+        }
         const e = running;
         if (!e || e.id !== JSON.parse(body).id) return reject();
         await ack('delivered', e);
@@ -83,12 +91,17 @@ function handler(req, res) {
         audio: audio(),
         connected: now() - last < 20,
         channels: [...clients.keys()],
+        rendered,
       }),
     );
   }
   if (path.startsWith('/events/')) {
     const k = path.slice(8);
-    if (!channels.includes(k) || clients.has(k) || (k === 'all' ? clients.size > 0 : clients.has('all')))
+    if (
+      !channels.includes(k) ||
+      clients.has(k) ||
+      (k === 'all' ? clients.size > 0 : clients.has('all'))
+    )
       return reject();
     res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
     res.write(': connected\n\n');
@@ -100,7 +113,9 @@ function handler(req, res) {
   if (/^\/radio[012]\.wav$/.test(path)) entry = [join(local, path.slice(1)), 'audio/wav'];
   if (!entry) return reject();
   try {
-    const bytes = readFileSync(entry[1] === 'audio/wav' ? entry[0] : new URL(entry[0], import.meta.url));
+    const bytes = readFileSync(
+      entry[1] === 'audio/wav' ? entry[0] : new URL(entry[0], import.meta.url),
+    );
     res.setHeader('Content-Type', entry[1]);
     res.end(bytes);
   } catch {

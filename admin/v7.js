@@ -112,7 +112,18 @@ async function route(req, env, u, t, admin) {
   const b = m === 'POST' ? await body(req, p === '/v7/admin' ? 65536 : 4096) : {};
   if (svc) {
     await service(req, env, b, t, p === '/v7/bot' ? 'bot' : 'overlay');
-    if (p === '/ready') return report(db, t);
+    if (p === '/ready') {
+      if ((await channel(db, t)).live === null) {
+        const claim = await sql(
+          db,
+          "INSERT INTO v7_heartbeat VALUES('helix-refresh',?,'') ON CONFLICT(name) DO UPDATE SET at=excluded.at WHERE at<=?",
+          t,
+          t - 60,
+        ).run();
+        if (claim.meta.changes) await refreshChannel(env, t);
+      }
+      return report(db, t);
+    }
     const c = await config(db);
     return p === '/v7/bot'
       ? chat(env, b, t, c, (id, name) => register(env, id, name))

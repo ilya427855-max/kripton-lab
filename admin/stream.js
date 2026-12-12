@@ -148,16 +148,23 @@ export async function chat(env, b, t, c, register) {
   if (k === 'версия') {
     const bot = await one(db, "SELECT detail FROM v7_heartbeat WHERE name='bot' AND at>?", t - 45);
     const schema = await one(db, 'SELECT max(version) v FROM kr36_schema');
-    return reply(
+    const text =
       'Бот ' +
-        (bot?.detail || 'нет связи') +
-        ' · API ' +
-        release +
-        ' · D1 v' +
-        schema.v +
-        ' · правила №' +
-        c.v,
-    );
+      (bot?.detail || 'нет связи') +
+      ' · API ' +
+      release +
+      ' · D1 v' +
+      schema.v +
+      ' · правила №' +
+      c.v;
+    if (
+      uid === env.TWITCH_OWNER_ID &&
+      c.flags.overlay &&
+      c.overlay.hud &&
+      (await health(db, t)).obs
+    )
+      await queueCard(db, uid, k, t, { name: b.login, title: k, text, progress: 1, avatar: null });
+    return reply(text);
   }
   if (k === 'помощь')
     return reply(
@@ -296,7 +303,11 @@ export async function chat(env, b, t, c, register) {
     text,
     progress: lv === 100 ? 1 : (w.life - levels[lv - 1]) / (levels[lv] - levels[lv - 1]),
   };
-  const result = await sql(
+  const result = await queueCard(db, uid, k, t, card);
+  return reply(text + (result.meta.changes ? ' · карточка в очереди' : ''));
+}
+function queueCard(db, uid, k, t, card) {
+  return sql(
     db,
     "INSERT INTO v7_heartbeat SELECT ?,?,? WHERE (SELECT count(*) FROM v7_heartbeat WHERE name LIKE 'hud:%' AND at>?)<6 ON CONFLICT(name) DO UPDATE SET at=excluded.at,detail=excluded.detail WHERE at<=?",
     'hud:' + uid + ':' + k,
@@ -305,7 +316,6 @@ export async function chat(env, b, t, c, register) {
     t - 30,
     t - 20,
   ).run();
-  return reply(text + (result.meta.changes ? ' · карточка в очереди' : ''));
 }
 export async function settle(db, t) {
   await sql(
