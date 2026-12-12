@@ -76,3 +76,12 @@ export async function publicCosmetics(db,profileId){
  const rows=await db.prepare("SELECT slot,sku FROM kr36_v5_equipped WHERE profile_id=?").bind(profileId).all();
  return Object.fromEntries((rows.results||[]).filter(r=>SLOTS.has(r.slot)).map(r=>[r.slot,r.sku]));
 }
+
+export async function publicMilestones(db,profileId){
+ const legacy=await db.prepare("SELECT DISTINCT achievement_id FROM kr36_v4_achievements WHERE profile_id=? ORDER BY achievement_id").bind(profileId).all();
+ const q=await db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('kr36_v5_achievements','kr36_v5_achievement_catalog','kr36_v5_inventory','kr36_v5_catalog')").first();
+ if(q?.n!==4)return {achievement_codes:[],achievement_ready:false,legacy_achievements:(legacy.results||[]).map(r=>r.achievement_id),wardrobe_owned:[]};
+ const awards=await db.prepare("SELECT code FROM kr36_v5_achievements WHERE profile_id=? ORDER BY code").bind(profileId).all();
+ const owned=await db.prepare("SELECT c.sku,c.name,c.slot FROM kr36_v5_inventory i JOIN kr36_v5_catalog c ON c.sku=i.sku WHERE i.profile_id=? AND c.slot IN ('title','badge') ORDER BY c.sku").bind(profileId).all();
+ return {achievement_codes:(awards.results||[]).map(r=>r.code),achievement_ready:true,legacy_achievements:(legacy.results||[]).map(r=>r.achievement_id),wardrobe_owned:(owned.results||[])};
+}
