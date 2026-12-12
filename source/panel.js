@@ -36,7 +36,11 @@ export function panel(parent, api) {
     const x = await call('status'),
       { v, stop, frozen, ...c } = x.config;
     content.replaceChildren();
-    add('h3', 'V' + x.release + ' · D1 ' + x.schema + ' · Конфигурация ' + v + ' · ' + x.role, content);
+    add(
+      'h3',
+      'V' + x.release + ' · D1 ' + x.schema + ' · Конфигурация ' + v + ' · ' + x.role,
+      content,
+    );
     add(
       'p',
       'Twitch ' +
@@ -83,7 +87,13 @@ export function panel(parent, api) {
       for (const e of c.effects) button(e.name, () => call('preview', { effect: e.id }));
       for (const q of x.pending)
         if (q.status === 'uncertain' && x.role === 'owner')
-          button('Возврат · ' + q.kind + ' · ' + q.id, () => call('refund', { id: q.id }));
+          button(
+            (q.preview ? 'Закрыть неподтверждённый предпросмотр · ' : 'Возврат · ') +
+              q.kind +
+              ' · ' +
+              q.id,
+            () => call(q.preview ? 'closePreview' : 'refund', { id: q.id }),
+          );
     }
     const target = field('Ник или ID'),
       viewer = add('div', '', content);

@@ -272,8 +272,11 @@ async function releasePanel() {
        button('Опубликовать правила V7',async()=>{await call('publish',{config});await refresh()});
      });
    }
-   if(r.obs && !r.twitch.live && r.twitch.verified && !config.safe && !frozen){
+   if(v>1 && r.obs && !r.twitch.live && r.twitch.verified && !config.safe && !frozen){
      for(const effect of ['nano_mint','radio']) button('Проверить OBS · '+effect,async()=>{await call('preview',{effect});await refresh()});
+   }
+   for(const q of r.pending.filter(q=>q.preview && q.status==='uncertain')){
+     button('Закрыть неподтверждённый предпросмотр · '+q.kind,async()=>{await call('closePreview',{id:q.id});await refresh()});
    }
    button('Безопасный режим V7',async()=>{await call('safe');await refresh()});
  }

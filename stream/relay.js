@@ -167,7 +167,7 @@ for (;;) {
           seen.add(e.id);
           await ack('started', e);
           running = e;
-          delete x.effect.lease;
+          x.effect = { id: e.id, kind: e.kind, duration: e.duration };
         }
       }
       send(x);

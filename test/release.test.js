@@ -3,7 +3,26 @@ import assert from 'node:assert/strict';
 import { fixture } from './db.js';
 import { config, one } from '../admin/economy.js';
 import { chat, beat } from '../admin/stream.js';
-import { report } from '../admin/control.js';
+import { report, control } from '../admin/control.js';
+test('Only owner can archive unconfirmed free previews, never viewer orders', async () => {
+  const DB = fixture(),
+    env = { DB, TWITCH_OWNER_ID: '9', OPERATORS: '8' };
+  DB.db.exec(
+    "INSERT INTO v7_outbox(id,pid,kind,cost,status) VALUES('preview',NULL,'radio',0,'uncertain'),('viewer',1,'pet',0,'uncertain'),('paid',1,'radio',3,'uncertain')",
+  );
+  const close = (id, actor = '9') => control(env, actor, { op: 'closePreview', id }, 1797010000);
+  await assert.rejects(close('preview', '8'), /ROLE/);
+  await assert.rejects(close('viewer'), /STATE/);
+  await assert.rejects(close('paid'), /STATE/);
+  await close('preview');
+  await assert.rejects(close('preview'), /STATE/);
+  assert.equal((await one(DB, "select count(*) n from v7_outbox where status='uncertain'")).n, 2);
+  assert.equal(
+    (await one(DB, "select status from v7_outbox where id='preview'")).status,
+    'preview_unconfirmed',
+  );
+  assert.equal((await one(DB, 'select rev from v7_wallet')).rev, 0);
+});
 test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => {
   const db = fixture(),
     env = { DB: db, TWITCH_OWNER_ID: '1', TWITCH_BOT_ID: '1' },
