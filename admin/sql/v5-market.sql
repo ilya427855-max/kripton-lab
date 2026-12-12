@@ -1,7 +1,7 @@
 -- V5 market: fixed-price cosmetics, immutable ownership, disabled until release.
 CREATE TABLE IF NOT EXISTS kr36_v5_market_state(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)));
 INSERT INTO kr36_v5_market_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
-CREATE TABLE IF NOT EXISTS kr36_v5_catalog(sku TEXT PRIMARY KEY,slot TEXT NOT NULL CHECK(slot IN('title','badge','color','frame','pass','artifact','coffee','effect')),name TEXT NOT NULL,price INTEGER NOT NULL CHECK(price BETWEEN 1 AND 1000),available INTEGER NOT NULL CHECK(available IN(0,1)),description TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kr36_v5_catalog(sku TEXT PRIMARY KEY,slot TEXT NOT NULL CHECK(slot IN('title','badge','color','frame','pass','artifact','coffee','effect')),name TEXT NOT NULL,price INTEGER NOT NULL CHECK(price BETWEEN 0 AND 1000),available INTEGER NOT NULL CHECK(available IN(0,1)),description TEXT NOT NULL);
 INSERT INTO kr36_v5_catalog VALUES
 ('syndicate','badge','Значок Синдиката',4,1,'Постоянный значок ☣'),
 ('smuggler','title','Контрабандист Ядра',5,1,'Постоянное звание'),
@@ -15,7 +15,7 @@ INSERT INTO kr36_v5_catalog VALUES
 ('diversion','effect','Звуковая диверсия',1,0,'Звуковой эффект; ожидает подключения OBS'),
 ('alarm','effect','Боевая тревога',2,0,'Тревога на 3 минуты; ожидает подключения OBS')
 ON CONFLICT(sku) DO NOTHING;
-CREATE TABLE IF NOT EXISTS kr36_v5_inventory(profile_id INTEGER NOT NULL REFERENCES kr36_v4_profiles(profile_id),sku TEXT NOT NULL REFERENCES kr36_v5_catalog(sku),source TEXT NOT NULL CHECK(source IN('purchase','legacy','owner')),acquired_at INTEGER NOT NULL DEFAULT(unixepoch()),PRIMARY KEY(profile_id,sku));
+CREATE TABLE IF NOT EXISTS kr36_v5_inventory(profile_id INTEGER NOT NULL REFERENCES kr36_v4_profiles(profile_id),sku TEXT NOT NULL REFERENCES kr36_v5_catalog(sku),source TEXT NOT NULL CHECK(source IN('purchase','legacy','owner','earned')),acquired_at INTEGER NOT NULL DEFAULT(unixepoch()),PRIMARY KEY(profile_id,sku));
 CREATE TABLE IF NOT EXISTS kr36_v5_equipped(profile_id INTEGER NOT NULL REFERENCES kr36_v4_profiles(profile_id),slot TEXT NOT NULL,sku TEXT NOT NULL,PRIMARY KEY(profile_id,slot),FOREIGN KEY(profile_id,sku) REFERENCES kr36_v5_inventory(profile_id,sku));
 CREATE TABLE IF NOT EXISTS kr36_v5_coffee(profile_id INTEGER PRIMARY KEY REFERENCES kr36_v4_profiles(profile_id),charges INTEGER NOT NULL CHECK(charges BETWEEN 0 AND 10),last_purchase_day TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS kr36_v5_market_guard BEFORE INSERT ON kr36_v4_ledger WHEN NEW.kind='market_purchase'
