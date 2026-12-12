@@ -23,7 +23,7 @@ async function ensureLive(db,env){
  }catch{return false}
 }
 export async function chatStatus(db){
- const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_chat_state','kr36_v5_chat_days','kr36_v5_stream_lease')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_chat_guard','kr36_v5_chat_apply')) chat_triggers,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_chat_guard','kr36_v4_chat_apply')) obsolete,(SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='kr36_v5_chat_quote') quote").first();
+ const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v4_chat_state','kr36_v5_chat_days','kr36_v5_stream_lease')) installed,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_chat_guard_v2','kr36_v5_chat_apply_v2')) chat_triggers,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_chat_guard','kr36_v4_chat_apply','kr36_v5_chat_guard','kr36_v5_chat_apply')) obsolete,(SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='kr36_v5_chat_quote') quote").first();
  if(!r||r.installed!==3||r.chat_triggers!==2||r.obsolete!==0||r.quote!==1)return {chat_triggers:r?.chat_triggers||0,chat_ready:false,can_chat:false};
  const s=await db.prepare('SELECT s.mode,c.enabled FROM kr36_v4_state s JOIN kr36_v4_chat_state c ON c.id=s.id WHERE s.id=1').first();
  return {chat_triggers:2,chat_ready:!!s,can_chat:!!s&&s.mode==='live'&&s.enabled===1};
@@ -33,19 +33,19 @@ export async function chatV4(db,env,b,send){
  if(b.twitch_id===env.TWITCH_OWNER_ID||EXCLUDED.has(b.login))return send({ok:false,status:'excluded',retry_after:600});
  const event='twitch:'+b.event_id.toLowerCase();
  const receipt=()=>db.prepare('SELECT l.kind,l.reason,l.xp_delta,l.isotopes_delta,l.xp_after,l.isotopes_after,p.twitch_id FROM kr36_v4_ledger l JOIN kr36_v4_profiles p ON p.profile_id=l.profile_id WHERE l.event_id=?').bind(event).first();
- const replay=(r,repeated)=>r.kind!=='chat_activity'||r.twitch_id!==b.twitch_id?send({error:'event_conflict'},409):send({ok:true,status:'applied',replay:repeated,event_id:b.event_id.toLowerCase(),xp_delta:r.xp_delta,isotopes_delta:r.isotopes_delta,xp:r.xp_after,isotopes:r.isotopes_after,active_day:r.reason==='CHAT_DAY_V5',retry_after:600});
+ const replay=(r,repeated)=>r.kind!=='chat_activity'||r.twitch_id!==b.twitch_id?send({error:'event_conflict'},409):send({ok:true,status:'applied',replay:repeated,event_id:b.event_id.toLowerCase(),xp_delta:r.xp_delta,isotopes_delta:r.isotopes_delta,xp:r.xp_after,isotopes:r.isotopes_after,active_day:['CHAT_DAY_V5','CHAT_DAY_COFFEE_V5'].includes(r.reason),coffee:['CHAT_COFFEE_V5','CHAT_DAY_COFFEE_V5'].includes(r.reason),retry_after:600});
  const prior=await receipt();if(prior)return replay(prior,true);
  const s=await chatStatus(db);if(!s.can_chat)return send({ok:false,status:'maintenance',retry_after:60});
  const profile=await db.prepare("SELECT p.profile_id FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id WHERE p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=?").bind(b.twitch_id,b.login).first();
  if(!profile)return send({ok:false,status:'identity_pending',retry_after:300});
  if(!await ensureLive(db,env))return send({ok:false,status:'offline',retry_after:60});
  const w=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason,created_at)
- SELECT ?,q.profile_id,'chat_activity',q.gain,q.iso_gain,q.xp+q.gain,q.isotopes+q.iso_gain,CASE q.qualified_now WHEN 1 THEN 'CHAT_DAY_V5' ELSE 'CHAT_V5' END,unixepoch()
+ SELECT ?,q.profile_id,'chat_activity',q.gain,q.iso_gain,q.xp+q.gain,q.isotopes+q.iso_gain,CASE WHEN q.qualified_now=1 AND q.coffee_now=1 THEN 'CHAT_DAY_COFFEE_V5' WHEN q.qualified_now=1 THEN 'CHAT_DAY_V5' WHEN q.coffee_now=1 THEN 'CHAT_COFFEE_V5' ELSE 'CHAT_V5' END,unixepoch()
  FROM kr36_v5_chat_quote q WHERE q.profile_id=? AND q.twitch_id=? AND q.twitch_login=?
  AND NOT EXISTS(SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
  AND EXISTS(SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_chat_state c ON c.id=s.id JOIN kr36_v5_stream_lease l ON l.id=s.id WHERE s.id=1 AND s.mode='live' AND c.enabled=1 AND l.live_until>unixepoch())
- AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_chat_guard','kr36_v5_chat_apply'))
- AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_chat_guard','kr36_v4_chat_apply'))`).bind(event,profile.profile_id,b.twitch_id,b.login,event).run();
+ AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_chat_guard_v2','kr36_v5_chat_apply_v2'))
+ AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_chat_guard','kr36_v4_chat_apply','kr36_v5_chat_guard','kr36_v5_chat_apply'))`).bind(event,profile.profile_id,b.twitch_id,b.login,event).run();
  const saved=await receipt();if(saved)return replay(saved,w.meta.changes!==1);
  const now=Math.floor(Date.now()/1000),d=await db.prepare("SELECT messages FROM kr36_v5_chat_days WHERE profile_id=? AND day=date('now')").bind(profile.profile_id).first();
  if(d?.messages>=12)return send({ok:false,status:'daily_limit',retry_after:Math.max(1,(Math.floor(now/86400)+1)*86400-now)});
