@@ -55,7 +55,7 @@ INSERT INTO kr36_v5_catalog(sku,slot,name,price,available,description) VALUES
 ON CONFLICT(sku) DO NOTHING;
 CREATE VIEW IF NOT EXISTS kr36_v5_achievement_metrics AS
  SELECT p.profile_id,p.identity_kind,
- COALESCE(u.active_days,0)+COALESCE(l.days,0) days,
+ MAX(COALESCE(u.active_days,0)+COALESCE(l.days,0),COALESCE(p.active_days,0)) days,
  MAX(COALESCE(u.experiments,0)+COALESCE(l.experiments,0),COALESCE(p.experiments,0)) experiments,
  MAX(COALESCE(u.accidents,0)+COALESCE(l.accidents,0),COALESCE(p.accidents,0)) accidents,
  MAX(b.xp,COALESCE(l.peak_xp,0)) peak_xp,MAX(b.isotopes,COALESCE(l.peak_kr,0)) peak_kr,
