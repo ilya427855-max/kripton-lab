@@ -1,3 +1,4 @@
+import { publicCosmetics } from './market-v5.js';
 import { playerV4, isPlayerCallback } from './player-v4.js';
 import { capsuleStatus, issueCapsule } from './capsule-v4.js';
 import { identityV4 } from './identity-v4.js';
@@ -162,7 +163,7 @@ async function publicV4(req,env,u){
   if(path==='/public/v4/profile'){
    const login=u.searchParams.get('login');
    if(!loginPattern.test(login||''))return send({error:'Некорректный Twitch-ник'},400);
-   const rows=(await db.prepare(`SELECT CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
+   const rows=(await db.prepare(`SELECT p.profile_id,CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END user,
     b.xp,b.isotopes,p.active_days days,p.experiments,p.accidents,p.title,p.badge,b.updated_at last_updated,s.mode,
     COALESCE(json_extract(i.raw_json,'$.lab_commands_count'),json_extract(i.raw_json,'$.chat')) chat,
     COALESCE(json_extract(i.raw_json,'$.lab_cat_actions'),json_extract(i.raw_json,'$.catActions')) catActions,
@@ -176,7 +177,7 @@ async function publicV4(req,env,u){
    if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
    if(!rows.length)return send(null);
    const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,cosmetics:await publicCosmetics(db,r.profile_id),capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
   }
   if(path==='/public/v4/leaderboard'){
    const result=await db.prepare(`WITH candidates AS (
@@ -187,7 +188,7 @@ async function publicV4(req,env,u){
    SELECT login AS user,xp,isotopes FROM candidates
    WHERE length(login) BETWEEN 3 AND 25 AND login NOT GLOB '*[^a-z0-9_]*'
    GROUP BY login HAVING COUNT(*)=1 AND MAX(xp)>0 AND login<>'kriptonilya36'
-   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0
+   AND MAX(CASE WHEN twitch_id=? THEN 1 ELSE 0 END)=0 AND login NOT IN ('wizebot','nightbot','streamelements','streamlabs','moobot','fossabot')
    ORDER BY xp DESC,login ASC LIMIT 10`).bind(env.TWITCH_OWNER_ID||'').all();
    return send({version:'4-public',source:'d1',items:(result.results||[]).map(r=>({user:r.user,xp:r.xp,isotopes:r.isotopes}))});
   }
