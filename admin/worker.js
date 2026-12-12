@@ -73,6 +73,12 @@ async function economyV4(req,env,u){
   if(rows.length!==1)return json({error:rows.length?'Неоднозначный профиль':'Досье не найдено'},rows.length?409:404);
   return json({version:'4-economy',source:'d1',...rows[0]});
  }
+ if(m==='GET'&&p==='/api/v4/history'){
+  const rows=await db.prepare(`SELECT l.event_id,l.profile_id,CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END login,l.xp_delta,l.isotopes_delta,l.xp_after,l.isotopes_after,l.reason,l.created_at
+   FROM kr36_v4_ledger l JOIN kr36_v4_profiles p ON p.profile_id=l.profile_id
+   WHERE l.kind='admin_reward' ORDER BY l.created_at DESC,l.event_id DESC LIMIT 100`).all();
+  return json({items:rows.results||[]});
+ }
  if(m==='POST'&&p==='/api/v4/grant'){
   const b=await readBody(req);
   if(!validReward(b)||!Number.isSafeInteger(b.profile_id)||b.profile_id<=0)return json({error:'Некорректная награда'},400);
@@ -129,7 +135,7 @@ async function handle(req,env){
  }
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
- if(['/api/v4/economy','/api/v4/balance','/api/v4/grant'].includes(p))return economyV4(req,env,u);
+ if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
  if(m==='POST'&&p==='/auth/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await hash(cookies(req)[SESSION])).run();return response(JSON.stringify({ok:true}),'application/json',200,{'Set-Cookie':cookie(SESSION,'',0)});}
  if(m==='GET'&&p==='/api/me')return json({login:s.owner_login});
