@@ -1,3 +1,4 @@
+import { botV4 } from './bot-v4.js';
 import HTML from './admin.html';
 import CSS from './admin.css';
 import CLIENT from './admin-client.txt';
@@ -156,6 +157,7 @@ async function publicV4(req,env,u){
 }
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
+ if(p.startsWith('/bot/v4/'))return botV4(req,env,u,{json,readBody});
  if(p.startsWith('/public/v4/'))return publicV4(req,env,u);
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
  if(m==='GET'&&p==='/admin.css')return response(CSS,'text/css; charset=utf-8');

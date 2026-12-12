@@ -34,3 +34,11 @@
 - Не выдаются сырые JSON экспорта, токены капсул, сессии, Twitch ID или служебный журнал.
 - После слияния PR проверить готовность обеих публикаций: Cloudflare Worker и GitHub Pages. Сайт временно может показывать ошибку связи, пока одна из публикаций ещё не завершена. Автоматического возврата к Firebase нет.
 - Перед включением экономики: реализовать серверные операции бота, подтверждение Twitch ID, восстановление игровых команд и капсул, сверить актуальный экспорт Firebase и D1. Не запускать старый и новый обработчики одновременно.
+
+## Streamer.bot V4.2 — private experiment bridge
+Install `sql/v4-experiments.sql` once (repeat is safe; it does not activate the economy or change existing balances). Set `KR36_BOT_TOKEN` to a cryptographically random 64-character hexadecimal Secret in Cloudflare. Configure the identical value as a local persisted string global variable `kr36_bot_token` in Streamer.bot. Never publish the token, paste it into chat, or include it in a bot export. Rotate it if exposed. Use a single Twitch Chat Message action.
+- GET `/bot/v4/status` — Bearer authentication, no cookies or browser Origin.
+- POST `/bot/v4/experiment` — event_id (Twitch message UUID), twitch_id (numeric string), login, action (experiment/catalyst). No reward parameters accepted. A repeated event returns the original receipt.
+- Global maintenance and experiments_enabled=0 are independent write gates. Leave both disabled until identity linking, reconciliation of the final Firebase export, legacy cooldown handling and production tests are complete. No automatic claims of old login-based profiles. Unverified users cannot spend or earn.
+- Standard and catalyst experiments have separate UTC-day limits and shared 15-minute accident lock. Rank protection and all balance/stat/cooldown changes are atomic in the ledger insert. The public status still indicates bot integration incomplete until cutover.
+- Next: verified identity binding/registration, passive chat XP, cat, market, cosmetics, capsule issuance, achievement logic and final cutover. The V4.2 install is not the full game restoration.
