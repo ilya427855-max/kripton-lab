@@ -358,13 +358,14 @@ async function loadLeaderboard() {
 // Server-issued daily capsule; the nickname is public, redemption requires the linked Twitch identity.
 let capsuleSeq=0,capsuleCommand='',capsuleLogin='';
 function checkCapsuleAvailability() {
-    const button=el('capsule-btn');if(!button)return;
+    const button=el('capsule-btn'),fallback=el('capsule-code-btn');if(!button)return;
     const available=hasProfile&&userData.capsulesEnabled===true&&userData.capsuleEligible===true;
-    button.disabled=!available;
-    button.textContent=available?'Получить код капсулы':'Капсула недоступна';
-    textAt('capsule-status-desc',available?'35–65 XP и шанс Kr-36. Овердрайв: 100 XP и 1 Kr-36. Одна капсула в сутки.':!hasProfile?'Загрузите досье по своему Twitch-нику.':!userData.capsulesEnabled?'Капсулы на обслуживании.':'Необходимо подтвердить Twitch ID.');
+    button.disabled=false;button.textContent='Открыть капсулу';
+    if(fallback)fallback.disabled=!available;
+    textAt('capsule-status-desc','Три протокола синтеза. Вскрытие через Twitch-авторизацию прямо в капсульном шлюзе. Или получите резервный код для чата.');
     if(capsuleLogin&&(!hasProfile||normalizeUser(userData.username)!==capsuleLogin))closeCapsuleModal();
 }
+function openCapsuleTerminal(){window.location.assign('https://kripton-lab-admin.ilya427855.workers.dev/capsule');}
 async function openCapsuleModal() {
     if(!hasProfile||!userData.capsulesEnabled||!userData.capsuleEligible)return;
     const login=normalizeUser(userData.username),seq=++capsuleSeq;
