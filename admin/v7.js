@@ -1,4 +1,4 @@
-import { check, level, levels, ranks, specialties, badges } from './catalog.js';
+import { check, level, levels, ranks, specialties, badges, release } from './catalog.js';
 import {
   one,
   rows,
@@ -69,7 +69,11 @@ export async function register(env, uid, login, verified = false) {
   }
 }
 async function body(req, max) {
-  check(req.headers.get('content-type')?.split(';')[0] === 'application/json' && req.body, 'TYPE', 415);
+  check(
+    req.headers.get('content-type')?.split(';')[0] === 'application/json' && req.body,
+    'TYPE',
+    415,
+  );
   const reader = req.body.getReader(),
     bytes = new Uint8Array(max);
   let n = 0;
@@ -95,8 +99,13 @@ async function route(req, env, u, t, admin) {
     p = u.pathname,
     m = req.method,
     o = req.headers.get('Origin');
-  check(u.origin === env.ADMIN_ORIGIN && (!o || o === site || o === env.ADMIN_ORIGIN), 'ORIGIN', 403);
-  if (p === '/health' && m === 'GET') return { release: '7.0.0' };
+  check(
+    u.origin === env.ADMIN_ORIGIN && (!o || o === site || o === env.ADMIN_ORIGIN),
+    'ORIGIN',
+    403,
+  );
+  if (p === '/health' && m === 'GET')
+    return { release, schema: (await one(db, 'SELECT max(version) v FROM kr36_schema')).v };
   if (m === 'OPTIONS') return {};
   const svc = ['/v7/bot', '/v7/relay', '/ready'].includes(p);
   check(m === 'GET' || (m === 'POST' && (svc || o)), 'ORIGIN', 403);
@@ -141,7 +150,12 @@ async function route(req, env, u, t, admin) {
   const token = await hash((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
   const user = a
     ? { uid: a.owner_id, login: a.owner_login }
-    : await one(db, 'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?', token, t);
+    : await one(
+        db,
+        'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?',
+        token,
+        t,
+      );
   check(user, 'AUTH', 401);
   const uid = user.uid;
   await limit(db, 'user:' + uid, t, 60, 60);

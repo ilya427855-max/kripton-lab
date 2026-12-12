@@ -2,6 +2,8 @@ using System;
 using System.Net;
 using System.Text;
 using System.Threading;
+using System.IO;
+using System.Security.Cryptography;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
@@ -10,6 +12,7 @@ using Newtonsoft.Json.Linq;
 public class CPHInline
 {
     private const string Endpoint = "https://kripton-lab-admin.ilya427855.workers.dev/v7/bot";
+    private const string Release = "7.0.0";
     private Timer timer;
     private static readonly object Gate = new object();
     private static readonly Dictionary<string, long> Activity = new Dictionary<string, long>();
@@ -19,7 +22,7 @@ public class CPHInline
     public void Init()
     {
         timer = new Timer(state => {
-            try { Post(new JObject {  {"type","heartbeat" } }); }
+            try { if (Post(new JObject { {"type","heartbeat"}, {"version",Release} }) == null) CPH.LogWarn("KR36 heartbeat rejected"); }
             catch { CPH.LogWarn("KR36 heartbeat unavailable"); }
         }, null, 0, 25000);
     }
@@ -27,7 +30,10 @@ public class CPHInline
 
     private JObject Post(JObject body)
     {
-        string key = CPH.GetGlobalVar<string>("kr36_bot_token", true);
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KriptonLab", "private", "bot.bin");
+        string key = File.Exists(path)
+            ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser))
+            : (CPH.GetGlobalVar<string>("kr36_bot_token", true) ?? "").Trim();
         if (String.IsNullOrEmpty(key) || key.Length < 48) return null;
         for (int attempt=0; attempt<2; attempt++) {
             body["nonce"] = Guid.NewGuid().ToString("N");
@@ -58,6 +64,13 @@ public class CPHInline
     {
         try {
             string type=Arg("kr36Type");
+            switch (CPH.GetEventType().ToString()) {
+                case "TwitchFollow": type="follow"; break;
+                case "TwitchSub": case "TwitchReSub": type="sub"; break;
+                case "TwitchGiftSub": type="gift"; break;
+                case "TwitchRaid": type="raid"; break;
+                case "TwitchRewardRedemption": type="redeem"; break;
+            }
             if (type=="stop") { Post(new JObject { {"type","stop"} }); return true; }
             string id=Arg("msgId");
             if (id.Length==0) id=Arg("eventId");
@@ -67,9 +80,13 @@ public class CPHInline
                 Post(new JObject { {"type",type},{"event",id} });return true;
             }
             string uid=Arg("userId"), login=Arg("userName").ToLowerInvariant();
-            if (uid=="" || login=="" || login=="kriptonilya36" || login==Arg("botUserName").ToLowerInvariant() ||
-                uid==CPH.GetGlobalVar<string>("kr36_bot_id",true)) return true;
             string msg=Arg("message").Trim();
+            if (uid=="" || login=="") return false;
+            if (login=="kriptonilya36") {
+                if (!msg.StartsWith("!")) return true;
+            } else if (login==Arg("botUserName").ToLowerInvariant() ||
+                login==CPH.GetGlobalVar<string>("lab_bot_login",true) ||
+                uid==CPH.GetGlobalVar<string>("kr36_bot_id",true)) return true;
             if (msg.Length==0 || msg.StartsWith("/") || msg.StartsWith("@")) return true;
             var b=new JObject { {"uid",uid},{"login",login},{"event",id} };
             if (msg.StartsWith("!")) {
@@ -90,8 +107,11 @@ public class CPHInline
                 b["type"]="chat";
             }
             var response=Post(b);
-            if (response!=null && response["reply"]!=null && b["type"].ToString()=="command")
-                CPH.SendMessage(response["reply"].ToString(),true,true);
+            if (response!=null && response["reply"]!=null && b["type"].ToString()=="command") {
+                if (Arg("kr36LocalCheck")=="1") {
+                    CPH.LogInfo("KR36 local "+id+" "+b["command"]+" reply length "+response["reply"].ToString().Length);
+                } else CPH.SendMessage(response["reply"].ToString(),true,true);
+            }
             return true;
         } catch { CPH.LogWarn("KR36 event unavailable");return false; }
     }

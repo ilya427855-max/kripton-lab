@@ -55,6 +55,11 @@ if (bot === 'True') {
   const sub = action.subActions[0];
   sub.id = crypto.randomUUID();
   sub.name = 'KR36 V7';
+  const system = sub.references.find((x) => x.endsWith('\\System.dll'));
+  if (!sub.references.some((x) => x.endsWith('\\System.Security.dll')))
+    sub.references.push(system.replace('System.dll', 'System.Security.dll'));
+  for (const type of [101, 103, 104, 105, 107, 112])
+    action.triggers.push({ ...action.triggers[0], id: crypto.randomUUID(), type });
   sub.byteCode = readFileSync('stream/KR36.cs').toString('base64');
   sub.precompile = true;
   data.actions.push(action);

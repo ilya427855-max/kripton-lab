@@ -19,7 +19,8 @@ try{$state=Get-LabStatus}catch{}
 Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 7 -and $state.release -eq '7.0.0' }
 Test-LabGate 'Ledger and safety' { $state -and $state.drift -eq 0 -and !$state.config.frozen -and !$state.config.safe -and $state.config.mode -eq 'normal' }
 Test-LabGate 'Twitch channel identity via Helix' { $state.twitch.verified }
-Test-LabGate 'Bot and OBS heartbeats' { $state.bot -and $state.obs }
+Test-LabGate 'Bot and OBS heartbeats' { $state.bot -and $state.botRelease -eq $state.release -and $state.obs }
+Test-LabGate 'Capsule, experiment, HUD and sound' { $state.config.flags.capsule -and $state.config.flags.experiment -and $state.config.flags.overlay -and $state.config.overlay.hud -and !$state.config.overlay.mute -and !$state.config.overlay.pause }
 Test-LabGate 'Delivery queue' { $state -and $state.queue -lt 12 -and !($state.pending|Where-Object status -eq uncertain) }
 Test-LabGate 'Owner OAuth, channel, test receipt, event, HUD, audio, restart and stop verified for this SHA today' {
  $proof=Get-Content -Raw "$Lab/private/live.json"|ConvertFrom-Json

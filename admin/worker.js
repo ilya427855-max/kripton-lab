@@ -123,9 +123,11 @@ async function session(req, env) {
 async function previewV4(req, env, u) {
   const path = u.pathname;
   if (req.method !== 'GET') return json({ error: 'Только чтение' }, 405);
-  if (path !== '/api/v4/status' && path !== '/api/v4/profile') return json({ error: 'Не найдено' }, 404);
+  if (path !== '/api/v4/status' && path !== '/api/v4/profile')
+    return json({ error: 'Не найдено' }, 404);
   const snapshots =
-    (await env.DB.prepare('SELECT snapshot_id FROM kr36_import_snapshots LIMIT 2').all()).results || [];
+    (await env.DB.prepare('SELECT snapshot_id FROM kr36_import_snapshots LIMIT 2').all()).results ||
+    [];
   if (snapshots.length !== 1) return json({ error: 'Нужен ровно один проверяемый импорт' }, 409);
   const id = snapshots[0].snapshot_id;
   if (path === '/api/v4/status') {
@@ -355,7 +357,10 @@ async function economyV4(req, env, u) {
 // Public website: only the previously public dossier and bounded top-10.
 const SITE_ORIGIN = 'https://ilya427855-max.github.io';
 function publicJson(req, data, status = 200) {
-  const extra = { Vary: 'Origin', 'Cache-Control': status === 200 ? 'public, max-age=15' : 'no-store' };
+  const extra = {
+    Vary: 'Origin',
+    'Cache-Control': status === 200 ? 'public, max-age=15' : 'no-store',
+  };
   if (req.headers.get('Origin') === SITE_ORIGIN) extra['Access-Control-Allow-Origin'] = SITE_ORIGIN;
   return response(JSON.stringify(data), 'application/json; charset=utf-8', status, extra);
 }
@@ -370,13 +375,20 @@ async function publicV4(req, env, u) {
     const path = u.pathname,
       db = env.DB;
     if (path === '/public/v4/status') {
-      const s = await db.prepare('SELECT mode FROM kr36_v4_state WHERE id=1').first();
+      const s = await one(db, 'SELECT body,frozen FROM v7_control JOIN v7_config USING(v)');
       if (!s) return send({ error: 'Экономика не создана' }, 503);
+      const c = JSON.parse(s.body);
+      const active = c.mode === 'normal' && !s.frozen && !c.safe;
       return send({
         version: '7-public',
         source: 'd1',
-        mode: JSON.parse((await one(db, 'SELECT body FROM v7_control JOIN v7_config USING(v)')).body)
-          .mode,
+        mode: c.mode,
+        capsules_enabled: active && c.flags.capsule,
+        experiments_enabled: active && c.flags.experiment,
+        bot_connected: !!(await one(
+          db,
+          "SELECT 1 FROM v7_heartbeat WHERE name='bot' AND at>unixepoch()-45",
+        )),
       });
     }
     if (path === '/public/v4/profile') {
@@ -515,7 +527,10 @@ async function handle(req, env) {
     ) {
       await register(env, owner.user_id, owner.login, true);
       const profile = await fetch('https://api.twitch.tv/helix/users', {
-        headers: { Authorization: 'Bearer ' + tokens.access_token, 'Client-ID': env.TWITCH_CLIENT_ID },
+        headers: {
+          Authorization: 'Bearer ' + tokens.access_token,
+          'Client-ID': env.TWITCH_CLIENT_ID,
+        },
         signal: AbortSignal.timeout(5000),
       });
       const avatar = profile.ok ? (await profile.json()).data?.[0]?.profile_image_url : '';

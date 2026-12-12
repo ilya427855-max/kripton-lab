@@ -1,5 +1,5 @@
 import { channel } from './twitch.js';
-import { check, validate, int } from './catalog.js';
+import { check, validate, int, release } from './catalog.js';
 import {
   one,
   rows,
@@ -27,8 +27,11 @@ export async function report(db, t) {
   const drift = await reconcile(db);
   return {
     twitch: await channel(db, t),
-    release: '7.0.0',
-    schema: 7,
+    release,
+    schema: (await one(db, 'SELECT max(version) v FROM kr36_schema')).v,
+    botRelease:
+      (await one(db, "SELECT detail FROM v7_heartbeat WHERE name='bot' AND at>?", t - 45))
+        ?.detail || null,
     drift,
     ...(await health(db, t)),
     config: await config(db),
@@ -47,7 +50,10 @@ export async function control(env, actor, b, t) {
     op = b.op,
     s = (q, ...a) => sql(db, q, ...a);
   if (op === 'status') {
-    const dist = await rows(db, "SELECT xp,json_extract(data,'$.days') days FROM v7_wallet ORDER BY xp");
+    const dist = await rows(
+      db,
+      "SELECT xp,json_extract(data,'$.days') days FROM v7_wallet ORDER BY xp",
+    );
     return {
       ...(await report(db, t)),
       role: r,
@@ -118,7 +124,12 @@ export async function control(env, actor, b, t) {
     check(current, 'EMPTY', 409);
     detail = current.id;
     batch.push(
-      guard(db, 'EXISTS(SELECT 1 FROM v7_outbox WHERE id=? AND status=?)', current.id, current.status),
+      guard(
+        db,
+        'EXISTS(SELECT 1 FROM v7_outbox WHERE id=? AND status=?)',
+        current.id,
+        current.status,
+      ),
       s(
         "UPDATE v7_outbox SET status=CASE WHEN status='started' THEN 'uncertain' ELSE 'cancelled' END WHERE id=?",
         current.id,
@@ -143,7 +154,11 @@ export async function control(env, actor, b, t) {
       if (body.timezone !== c.timezone) {
         check(c.mode === 'maintenance' && body.mode === 'maintenance', 'TIMEZONE', 409);
         batch.push(
-          guard(db, "NOT EXISTS(SELECT 1 FROM v7_ledger WHERE kind<>'opening' AND at>?)", t - 86400),
+          guard(
+            db,
+            "NOT EXISTS(SELECT 1 FROM v7_ledger WHERE kind<>'opening' AND at>?)",
+            t - 86400,
+          ),
         );
       }
       if (body.mode === 'normal' && !body.safe)
@@ -190,7 +205,9 @@ export async function control(env, actor, b, t) {
     );
   } else if (op === 'ban') {
     check(
-      b.uid !== env.TWITCH_OWNER_ID && typeof b.banned === 'boolean' && b.reason?.trim().length >= 3,
+      b.uid !== env.TWITCH_OWNER_ID &&
+        typeof b.banned === 'boolean' &&
+        b.reason?.trim().length >= 3,
     );
     const w = await wallet(db, b.uid);
     check(w);
@@ -201,7 +218,10 @@ export async function control(env, actor, b, t) {
     check(e?.enabled && c.flags.overlay && (await health(db, t)).obs);
     detail = e.id;
     batch.push(
-      guard(db, "(SELECT count(*) FROM v7_outbox WHERE status IN ('queued','leased','started'))<12"),
+      guard(
+        db,
+        "(SELECT count(*) FROM v7_outbox WHERE status IN ('queued','leased','started'))<12",
+      ),
       s(
         "INSERT INTO v7_outbox(id,kind,cost,status,at,expires,duration) VALUES(?,?,0,'queued',?,?,?)",
         crypto.randomUUID(),
@@ -238,13 +258,16 @@ export async function control(env, actor, b, t) {
       return { confirm: token, login: w.login, xp: w.xp + a.xp, kr: w.kr + a.kr };
     }
     check(
-      b.confirm === token && (await one(db, 'SELECT 1 FROM v7_seen WHERE id=? AND expires>?', token, t)),
+      b.confirm === token &&
+        (await one(db, 'SELECT 1 FROM v7_seen WHERE id=? AND expires>?', token, t)),
       'CONFIRM',
       409,
     );
     return apply(db, b.uid, 'admin:' + b.id, 'adjust', a, t, actor);
   } else check(op === 'stop');
-  batch.push(s('INSERT INTO v7_audit(actor,action,detail,at) VALUES(?,?,?,?)', actor, op, detail, t));
+  batch.push(
+    s('INSERT INTO v7_audit(actor,action,detail,at) VALUES(?,?,?,?)', actor, op, detail, t),
+  );
   await db.batch(batch);
   if (['safe', 'stop', 'skip'].includes(op)) await settle(db, t);
   return { ok: true, stats };

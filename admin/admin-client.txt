@@ -243,4 +243,40 @@ $('bulk-link').addEventListener('click',async()=>{
  bulkBusy=false;bulkControls();await Promise.allSettled([loadIdentities(),loadViewers(viewerPage)]);
 });
 
-controls();initialize();
+async function releasePanel() {
+ const call=(op,params={})=>api('/v7/admin','POST',{op,...params});
+ const box=document.createElement('section');
+ $('overview').before(box);
+ const title=document.createElement('h2'),note=document.createElement('p');
+ title.textContent='Сектор 36 · рабочая версия';
+ box.append(title,note);
+ const button=(label,run)=>{
+   const el=document.createElement('button');
+   el.textContent=label;
+   el.onclick=async()=>{el.disabled=true;try{await run()}catch(e){note.textContent=e.message;el.disabled=false}};
+   box.append(el);
+ };
+ async function refresh(){
+   const r=await call('status'),{v,stop,frozen,...config}=r.config;
+   box.replaceChildren(title,note);
+   note.textContent='API '+r.release+' · D1 v'+r.schema+' · правила №'+v+' · '+config.mode+' · бот '+(r.botRelease||'офлайн')+' · OBS '+(r.obs?'подключён':'офлайн')+' · расхождения '+r.drift;
+   button('Обновить статус V7',refresh);
+   if(r.role!=='owner')return;
+   if(v===1 && config.mode==='maintenance' && config.safe && !frozen && !r.drift && r.schema===7 && r.botRelease===r.release && r.obs && r.twitch.verified){
+     config.mode='normal';config.safe=false;
+     config.flags.capsule=config.flags.experiment=true;
+     config.overlay.mute=false;
+     button('Подготовить запуск V7',async()=>{
+       const {stats}=await call('draft',{config});
+       note.textContent='Обычный режим, карточки, звук и добровольные действия за бесплатный XP. Средний итог капсулы '+stats.capsule.net.toFixed(2)+' XP, эксперимента '+stats.experiment.net.toFixed(2)+' XP. Лимиты и согласие зрителя обязательны.';
+       button('Опубликовать правила V7',async()=>{await call('publish',{config});await refresh()});
+     });
+   }
+   if(r.obs && !r.twitch.live && r.twitch.verified && !config.safe && !frozen){
+     for(const effect of ['nano_mint','radio']) button('Проверить OBS · '+effect,async()=>{await call('preview',{effect});await refresh()});
+   }
+   button('Безопасный режим V7',async()=>{await call('safe');await refresh()});
+ }
+ await refresh();
+}
+controls();initialize().then(()=>{if(authenticated)return releasePanel()}).catch(e=>status(e.message));
