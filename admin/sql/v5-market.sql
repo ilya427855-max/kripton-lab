@@ -51,3 +51,20 @@ INSERT INTO kr36_v5_equipped(profile_id,slot,sku)
 SELECT i.profile_id,c.slot,i.sku FROM kr36_v5_inventory i JOIN kr36_v5_catalog c ON c.sku=i.sku JOIN kr36_v4_profiles p ON p.profile_id=i.profile_id
 WHERE i.source='legacy' AND ((i.sku='smuggler' AND p.title='Контрабандист Ядра') OR (i.sku='syndicate' AND p.badge IN ('[☣️]','[☣]'))) 
 ON CONFLICT(profile_id,slot) DO NOTHING;
+
+-- Keep the existing public title/badge fields in sync with purchased cosmetics.
+CREATE TRIGGER IF NOT EXISTS kr36_v5_equip_apply AFTER INSERT ON kr36_v5_equipped
+BEGIN
+ UPDATE kr36_v4_profiles SET title='Контрабандист Ядра' WHERE profile_id=NEW.profile_id AND NEW.sku='smuggler';
+ UPDATE kr36_v4_profiles SET badge=CASE NEW.sku WHEN 'syndicate' THEN '[☣️]' WHEN 'pulse' THEN '[✦]' END WHERE profile_id=NEW.profile_id AND NEW.slot='badge';
+END;
+CREATE TRIGGER IF NOT EXISTS kr36_v5_equip_update_apply AFTER UPDATE ON kr36_v5_equipped
+BEGIN
+ UPDATE kr36_v4_profiles SET title='Контрабандист Ядра' WHERE profile_id=NEW.profile_id AND NEW.sku='smuggler';
+ UPDATE kr36_v4_profiles SET badge=CASE NEW.sku WHEN 'syndicate' THEN '[☣️]' WHEN 'pulse' THEN '[✦]' END WHERE profile_id=NEW.profile_id AND NEW.slot='badge';
+END;
+CREATE TRIGGER IF NOT EXISTS kr36_v5_equip_clear AFTER DELETE ON kr36_v5_equipped
+BEGIN
+ UPDATE kr36_v4_profiles SET title='' WHERE profile_id=OLD.profile_id AND OLD.slot='title' AND title='Контрабандист Ядра';
+ UPDATE kr36_v4_profiles SET badge='' WHERE profile_id=OLD.profile_id AND OLD.slot='badge' AND badge IN ('[☣️]','[☣]','[✦]');
+END;
