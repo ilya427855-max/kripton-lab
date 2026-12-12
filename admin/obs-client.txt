@@ -8,7 +8,44 @@ const isObs=!!window.obsstudio&&typeof window.obsstudio.getStatus==='function';
 const ready=()=>isObs&&active&&visible&&!document.hidden&&streaming&&ctx?.state==='running'&&!stopping;
 function stopTones(){for(const o of tones){try{o.stop()}catch{}}tones=[]}
 function tone(hz,when,len,volume,type='sine'){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+when;o.type=type;o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+len+.02);tones.push(o);o.onended=()=>{tones=tones.filter(x=>x!==o);o.disconnect();g.disconnect()}}
-function playSound(sku){if(sku==='mint'){[440,550,660,550,440,660].forEach((hz,i)=>tone(hz,i*.25,.18,.035,'triangle'))}else if(sku==='diversion'){[250,190,360,140,270].forEach((hz,i)=>tone(hz,i*.32,.24,.028,'triangle'))}else{tone(350,0,.4,.045,'triangle');tone(490,.5,.4,.045,'triangle');tone(350,1,.4,.035,'triangle')}}
+// Original synthesized radio effect, not a game/system alert or real voice.
+function sweepTone(from,to,when,len,volume){
+ const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+when;
+ o.type='triangle';o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.035);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+ o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+len+.02);tones.push(o);o.onended=()=>{tones=tones.filter(x=>x!==o);o.disconnect();g.disconnect()};
+}
+function radioNoise(when,len,volume){
+ const n=Math.ceil(ctx.sampleRate*len),buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0);
+ let seed=36;for(let i=0;i<n;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=(seed/2147483648-1)*(.5+.5*Math.sin(i/ctx.sampleRate*17))}
+ const o=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),g=ctx.createGain(),t=ctx.currentTime+when;o.buffer=buffer;
+ filter.type='bandpass';filter.frequency.value=1050;filter.Q.value=.7;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.06);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+ o.connect(filter);filter.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+len);tones.push(o);o.onended=()=>{tones=tones.filter(x=>x!==o);o.disconnect();filter.disconnect();g.disconnect()};
+}
+function playSound(sku){
+ if(sku==='mint'){[440,550,660,550,440,660].forEach((hz,i)=>tone(hz,i*.25,.18,.035,'triangle'))}
+ else if(sku==='diversion'){
+  sweepTone(240,680,0,.68,.032);tone(570,.85,.16,.025,'sine');tone(720,1.15,.18,.025,'sine');
+  radioNoise(1.6,2.1,.035);sweepTone(570,170,1.85,.54,.026);sweepTone(200,460,2.75,.65,.025);
+  [330,440,660].forEach((hz,i)=>tone(hz,4.2+i*.34,.27,.028,'triangle'));sweepTone(440,880,5.25,.42,.025);
+ }else{
+  // Quiet, single short signal; no repeated siren over the three-minute alarm.
+  tone(330,0,.23,.022,'triangle');tone(440,.36,.25,.022,'triangle')
+ }
+}
+function renderSignal(elapsed){
+ const phase=elapsed<1.6?'scan':elapsed<4.2?'intercept':'restore';
+ $('stage').dataset.signal=phase;
+ $('signal-phase').textContent=phase==='scan'?'ПОИСК ЧАСТОТЫ':phase==='intercept'?'СИГНАЛ ПЕРЕХВАЧЕН':'СВЯЗЬ ВОССТАНОВЛЕНА';
+ // Use a finite class-based scale; avoid inline styling under the Worker CSP.
+ $('signal-progress').dataset.step=String(Math.max(0,Math.min(24,Math.floor(elapsed*4))));
+}
+function renderEffect(sku,elapsed,duration){
+ const remaining=Math.max(0,Math.ceil(duration-elapsed));
+ $('time').textContent=sku==='alarm'?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):remaining+' сек.';
+ if(sku==='diversion')renderSignal(elapsed);
+}
 async function arm(){try{ctx=ctx||new AudioContext();await ctx.resume();$('sound').hidden=ctx.state==='running'}catch{$('sound').hidden=false}}
 async function api(path,body){const r=await fetch('/obs/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({lease,...body}),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});const d=await r.json();if(!r.ok||!d.ok)throw Error('OBS receipt unavailable');return d}
 function clear(){stopTones();$('stage').hidden=true;job=null;finishing=false}
@@ -19,7 +56,7 @@ async function finish(success){
 }
 function start(next){
  if(job||!ready()||!Object.hasOwn(durations,next.sku)||next.duration!==durations[next.sku]||!/^market:[a-f0-9-]{36}$/i.test(next.id||'')){if(next.id)api('finish',{id:next.id,success:false}).catch(()=>{});return}
- job={...next,started:performance.now()};$('stage').dataset.effect=next.sku;$('name').textContent=titles[next.sku];$('who').textContent='Инициатор: @'+next.login;$('symbol').textContent=next.sku==='alarm'?'!':'≋';$('time').textContent=String(next.duration)+' сек.';$('stage').hidden=false;
+ job={...next,started:performance.now()};$('stage').dataset.effect=next.sku;$('name').textContent=titles[next.sku];$('who').textContent='Инициатор: @'+next.login;renderEffect(next.sku,0,next.duration);$('stage').hidden=false;
  try{playSound(next.sku)}catch{finish(false)}
 }
 async function poll(){
@@ -35,18 +72,18 @@ async function poll(){
 function tick(){
  if(job&&!finishing){
   if(!ready()){finish(false)}
-  else{const remaining=Math.max(0,Math.ceil(job.duration-(performance.now()-job.started)/1000));$('time').textContent=remaining+' сек.';if(remaining===0)finish(true)}
+  else{const elapsed=(performance.now()-job.started)/1000;renderEffect(job.sku,elapsed,job.duration);if(elapsed>=job.duration)finish(true)}
  }
  setTimeout(tick,250);
 }
 function readiness(){if(!ready()&&job)finish(false)}
-let previewTimer=null;
+let previewTimer=null,previewTicker=null;
 async function testEffect(sku){
  if(!preview||!isObs)return;
  await arm();if(ctx?.state!=='running')return;
- clearTimeout(previewTimer);stopTones();$('stage').dataset.effect=sku;$('name').textContent=titles[sku];$('who').textContent='Локальный тест · без списания';$('symbol').textContent=sku==='alarm'?'!':'≋';$('time').textContent='Проверка OBS';$('stage').hidden=false;
+ clearTimeout(previewTimer);clearInterval(previewTicker);stopTones();$('stage').dataset.effect=sku;$('name').textContent=titles[sku];$('who').textContent='Локальный тест · без списания';renderEffect(sku,0,sku==='alarm'?6:durations[sku]);$('stage').hidden=false;
  try{playSound(sku)}catch{}
- previewTimer=setTimeout(()=>{$('stage').hidden=true;stopTones()},sku==='alarm'?6000:durations[sku]*1000);
+ const span=sku==='alarm'?6:durations[sku],start=performance.now();previewTicker=setInterval(()=>renderEffect(sku,(performance.now()-start)/1000,span),250);previewTimer=setTimeout(()=>{clearInterval(previewTicker);$('stage').hidden=true;stopTones()},span*1000);
 }
 if(preview&&isObs){
  $('preview-tools').hidden=false;$('sound').addEventListener('click',arm);
