@@ -1,166 +1,486 @@
-import {badges,check,dateKeys,draw,int,level,outcome,specialties} from './catalog.js'
-export const sql=(db,s,...args)=>db.prepare(s).bind(...args)
-export const one=(db,s,...args)=>sql(db,s,...args).first()
-export const rows=async(db,s,...args)=>(await sql(db,s,...args).all()).results
-export const guard=(db,s,...args)=>sql(db,'INSERT INTO v7_guard VALUES(CASE WHEN '+s+' THEN 1 ELSE 0 END)',...args)
-export const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),x=>x.toString(16).padStart(2,'0')).join('')
-export async function config(db){
- const r=await one(db,'SELECT * FROM v7_control JOIN v7_config USING(v) WHERE id=1')
- return {...JSON.parse(r.body),v:r.v,frozen:r.frozen,stop:r.stop}
+import { badges, check, dateKeys, draw, int, level, outcome, specialties } from './catalog.js';
+export const sql = (db, s, ...args) => db.prepare(s).bind(...args);
+export const one = (db, s, ...args) => sql(db, s, ...args).first();
+export const rows = async (db, s, ...args) => (await sql(db, s, ...args).all()).results;
+export const guard = (db, s, ...args) =>
+  sql(db, 'INSERT INTO v7_guard VALUES(CASE WHEN ' + s + ' THEN 1 ELSE 0 END)', ...args);
+export const hash = async (text) =>
+  Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+    (x) => x.toString(16).padStart(2, '0'),
+  ).join('');
+export async function config(db) {
+  const r = await one(db, 'SELECT * FROM v7_control JOIN v7_config USING(v) WHERE id=1');
+  return { ...JSON.parse(r.body), v: r.v, frozen: r.frozen, stop: r.stop };
 }
-export async function reconcile(db){
-const drift=(await one(db,'SELECT count(*) n FROM v7_drift')).n
-if(drift)await db.batch([sql(db,'UPDATE v7_control SET frozen=1'),sql(db,"INSERT INTO v7_audit(actor,action,detail,at) VALUES('system','drift',?,unixepoch())",String(drift))])
-return drift
+export async function reconcile(db) {
+  const drift = (await one(db, 'SELECT count(*) n FROM v7_drift')).n;
+  if (drift)
+    await db.batch([
+      sql(db, 'UPDATE v7_control SET frozen=1'),
+      sql(
+        db,
+        "INSERT INTO v7_audit(actor,action,detail,at) VALUES('system','drift',?,unixepoch())",
+        String(drift),
+      ),
+    ]);
+  return drift;
 }
-export function daily(w,c,t){
-const d=JSON.parse(w.data),[day,week]=dateKeys(t,c.timezone)
-if(d.day?.key!==day)d.day={key:day,chat:0,pet:0,sample:0,rep:0,event:0,quests:[],capsule:0,experiment:0}
-if(d.week?.key!==week)d.week={key:week,chat:0,pet:0,event:0,craft:0,quests:[]}
-return {experiments:0,accidents:0,materials:0,inventory:{},pets:0,events:0,seasons:[],grants:[],settings:{hud:false,public:false,risk:false,specialty:specialties[0]},...d}
+export function daily(w, c, t) {
+  const d = JSON.parse(w.data),
+    [day, week] = dateKeys(t, c.timezone);
+  if (d.day?.key !== day)
+    d.day = {
+      key: day,
+      chat: 0,
+      pet: 0,
+      sample: 0,
+      rep: 0,
+      event: 0,
+      quests: [],
+      capsule: 0,
+      experiment: 0,
+    };
+  if (d.week?.key !== week) d.week = { key: week, chat: 0, pet: 0, event: 0, craft: 0, quests: [] };
+  return {
+    experiments: 0,
+    accidents: 0,
+    materials: 0,
+    inventory: {},
+    pets: 0,
+    events: 0,
+    seasons: [],
+    grants: [],
+    settings: { hud: false, public: false, risk: false, specialty: specialties[0] },
+    ...d,
+  };
 }
-export const wallet=(db,uid)=>one(db,'SELECT w.*,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',uid)
-export async function currentEvent(db,t){
-let e=await one(db,"SELECT * FROM v7_events ORDER BY rowid DESC LIMIT 1")
-if(!e)return null
-if(e.state==='scheduled'&&t>=e.start){
-const c=await config(db),rule=c.events[e.kind]
-const {n}=await one(db,"SELECT count(distinct pid) n FROM v7_ledger WHERE at>? AND kind='chat'",t-1800)
-await sql(db,"UPDATE v7_events SET state='active',goal=?,v=?,until=?,rev=rev+1 WHERE id=? AND state='scheduled'",Math.min(rule.max,Math.max(rule.min,Math.ceil(.4*n))),c.v,t+rule.seconds,e.id).run()
-return currentEvent(db,t)
+export const wallet = (db, uid) =>
+  one(
+    db,
+    'SELECT w.*,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',
+    uid,
+  );
+export async function currentEvent(db, t) {
+  let e = await one(db, 'SELECT * FROM v7_events ORDER BY rowid DESC LIMIT 1');
+  if (!e) return null;
+  if (e.state === 'scheduled' && t >= e.start) {
+    const c = await config(db),
+      rule = c.events[e.kind];
+    const { n } = await one(
+      db,
+      "SELECT count(distinct pid) n FROM v7_ledger WHERE at>? AND kind='chat'",
+      t - 1800,
+    );
+    await sql(
+      db,
+      "UPDATE v7_events SET state='active',goal=?,v=?,until=?,rev=rev+1 WHERE id=? AND state='scheduled'",
+      Math.min(rule.max, Math.max(rule.min, Math.ceil(0.4 * n))),
+      c.v,
+      t + rule.seconds,
+      e.id,
+    ).run();
+    return currentEvent(db, t);
+  }
+  if ((e.state === 'active' && e.until <= t) || e.state === 'resolving') {
+    await sql(
+      db,
+      "UPDATE v7_events SET state='completed',rev=rev+1 WHERE id=? AND rev=?",
+      e.id,
+      e.rev,
+    ).run();
+    return currentEvent(db, t);
+  }
+  const rule = JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', e.v)).body).events[
+    e.kind
+  ];
+  return { ...e, ...rule };
 }
-if((e.state==='active'&&e.until<=t)||e.state==='resolving'){
-await sql(db,"UPDATE v7_events SET state='completed',rev=rev+1 WHERE id=? AND rev=?",e.id,e.rev).run()
-return currentEvent(db,t)
+export async function health(db, t) {
+  const h = Object.fromEntries(
+    (await rows(db, 'SELECT * FROM v7_heartbeat')).map((r) => [r.name, t - r.at < 45]),
+  );
+  const q = await one(
+    db,
+    "SELECT count(*) n FROM v7_outbox WHERE status IN ('queued','leased','started')",
+  );
+  return { bot: !!h.bot, obs: !!h.obs, queue: q.n };
 }
-const rule=JSON.parse((await one(db,'SELECT body FROM v7_config WHERE v=?',e.v)).body).events[e.kind]
-return {...e,...rule}
-}
-export async function health(db,t){
-const h=Object.fromEntries((await rows(db,'SELECT * FROM v7_heartbeat')).map(r=>[r.name,t-r.at<45]))
-const q=await one(db,"SELECT count(*) n FROM v7_outbox WHERE status IN ('queued','leased','started')")
-return {bot:!!h.bot,obs:!!h.obs,queue:q.n}
-}
-export async function apply(db,uid,id,kind,arg,t,actor=uid){
-check(typeof id==='string'&&/^[a-z0-9:_-]{8,128}$/i.test(id))
-const fp=await hash(JSON.stringify([uid,actor,kind,arg]))
-for(let attempt=0;attempt<6;attempt++){
-const prev=await one(db,'SELECT fingerprint,receipt FROM v7_ledger WHERE id=?',id)
-if(prev){check(prev.fingerprint===fp,'CONFLICT',409);return JSON.parse(prev.receipt)}
-const c=await config(db),w=await wallet(db,uid)
-check(w,'UNLINKED',403)
-const pid=w.pid,refund=kind==='refund',admin=kind==='adjust'
-check(!c.frozen,'DRIFT',503)
-check(refund||admin||(!w.banned&&c.mode==='normal'&&!c.safe),'READ_ONLY',403)
-const d=daily(w,c,t),day=d.day,week=d.week,extra=[],s=(q,...a)=>sql(db,q,...a)
-let cost=0,payout=0,dk=0,dl=0,rep=0,label='',item=null
-const flag=k=>check(c.flags[k],'DISABLED',403)
-function award(index,xp){
-const list=index<4?day.quests:week.quests
-if(!c.flags.quest||list.includes(index))return
-list.push(index);payout+=xp;rep++;d.materials+=index<4?1:3
-give((d.completed||0)%12);d.completed=(d.completed||0)+1
-}
-function give(i){d.inventory[i]=(d.inventory[i]||0)+1;item=d.lastItem=i}
-if(kind==='chat'){
-flag('chat')
-check(t>=(d.nextChat||0)&&day.chat<60,'COOLDOWN',429)
-d.nextChat=t+600;day.chat+=5;payout+=5
-if(!day.active){
-day.active=true;d.days++;rep++;week.chat++;payout+=10
-if(d.days%3===0)dk++
-award(0,5)
-}
-if(!day.lastSample||t-day.lastSample>=1200){day.windows=Math.min(3,(day.windows||0)+1);day.lastSample=t}
-}else if(kind==='pet'){
-flag('pet');check(day.pet<3&&t>=(d.nextPet||0),'COOLDOWN',429)
-d.nextPet=t+1800;d.pets++
-if(!day.pet){d.trust=Math.min(100,d.trust+2);week.pet++}
-day.pet++;payout+=4;award(3,5)
-if(d.trust>=60&&!day.bonus){day.bonus=true;payout+=10}
-}else if(kind==='sample'){
-flag('sample');check(day.sample<(day.windows||0),'NO_SAMPLE',409);day.sample++;payout+=4;award(1,5)
-}else if(kind==='capsule'||kind==='experiment'){
-flag(kind);check(d.settings.risk,'OPT_IN',403)
-const g=c[kind];check(w.xp>=g.min_balance_xp,'BALANCE',409)
-check(day[kind]<g.daily_cap&&t>=(d[kind]||0),'COOLDOWN',429)
-if(kind==='experiment')d.experiments++
-day[kind]++;d[kind]=t+g.cooldown_seconds
-const o=outcome(g,draw());cost=g.cost_xp;payout=o.payout_xp;label=o.name
-}else if(kind==='wear'){
-const titles=['Стажёр','Лаборант',d.days>=10&&'Следопыт бункера',d.experiments>=25&&'Укротитель Плазмы',level(w.life)>=20&&'Создатель Вселенной',level(w.life)>=20&&'Верховный Архитектор Сингулярности',d.legacyTitle||d.title]
-const marks=['[Стажёр]',d.pets>=15&&'[🐾]',level(w.life)>=10&&'[⚡]',d.legacyBadge||d.badge]
-check(['title','badge'].includes(arg?.slot)&&typeof arg.value==='string'&&(!arg.value||(arg.slot==='title'?titles:marks).includes(arg.value)),'LOCKED',403)
-d.legacyTitle??=d.title||'';d.legacyBadge??=d.badge||''
-d[arg.slot]=arg.value
-}else if(kind==='settings'){
-check(arg&&['hud','public','risk'].every(k=>typeof arg[k]==='boolean')&&specialties.includes(arg.specialty))
-d.settings={hud:arg.hud,public:arg.public,risk:arg.risk,specialty:arg.specialty}
-}else if(kind==='craft'||kind==='recycle'){
-check(int(arg,0,29))
-if(kind==='craft'){
-const r=c.recipes.find(x=>x.item===arg);check(r&&d.materials>=r.materials,'MATERIALS',409)
-d.materials-=r.materials;give(arg);week.craft++
-}else{check(d.inventory[arg]>1,'DUPLICATE_REQUIRED',409);d.inventory[arg]--;d.materials++}
-}else if(kind==='contribute'){
-flag('events')
-const e=await currentEvent(db,t)
-check(e&&e.state==='active'&&e.id===arg?.id,'INACTIVE',409)
-const choice=String(arg.choice??'')
-check(e.kind===1?choice==='36':e.kind===4?choice==='ядро':e.kind===2?['север','юг'].includes(choice):!choice,'ANSWER')
-const slot=e.kind===3?Math.floor((t-e.start)/300):0
-check(!await one(db,'SELECT 1 FROM v7_contribution WHERE event=? AND pid=? AND slot=?',e.id,pid,slot),'CONTRIBUTED',409)
-extra.push(guard(db,"EXISTS(SELECT 1 FROM v7_events WHERE id=? AND state='active' AND until>?)",e.id,t),
-s('INSERT INTO v7_contribution VALUES(?,?,?,?)',e.id,pid,slot,choice),
-s("UPDATE v7_events SET score=score+1,rev=rev+1,state=CASE WHEN score+1>=goal THEN 'resolving' ELSE state END WHERE id=?",e.id))
-if(d.lastEvent!==e.id){
-d.lastEvent=e.id;week.event++;d.events++;rep++
-const xp=Math.min(100-day.event,e.reward);day.event+=xp;payout+=xp;award(2,10);d.materials+=2;give(e.kind===7?29:20+(d.events-1)%9)
-}
-}else if(kind==='buy'){
-flag('shop');flag('overlay')
-const e=c.effects.find(x=>x.id===arg)
-check(e?.enabled&&!c.overlay.pause,'DISABLED',409)
-const h=await health(db,t);check(h.obs&&h.bot&&h.queue<12,'OFFLINE',409)
-dk=-e.price_kr36;label=e.name
-check(!await one(db,'SELECT 1 FROM v7_outbox WHERE at>? OR (kind=? AND at>?) LIMIT 1',t-5,arg,t-e.global_cooldown_seconds),'COOLDOWN',429)
-extra.push(guard(db,"(SELECT count(*) FROM v7_outbox WHERE status IN ('queued','leased','started'))<12 AND NOT EXISTS(SELECT 1 FROM v7_outbox WHERE at>? OR (kind=? AND at>?)) AND (SELECT count(*) FROM v7_heartbeat WHERE name IN ('bot','obs') AND at>?)=2",t-5,arg,t-e.global_cooldown_seconds,t-45),
-s("INSERT INTO v7_outbox(id,pid,kind,cost,status,at,expires,duration) VALUES(?,?,?,?,'queued',?,?,?)",id,pid,arg,-dk,t,t+120,e.duration_seconds))
-}else if(refund){
-const q=await one(db,"SELECT * FROM v7_outbox WHERE id=? AND pid=? AND status IN ('failed','cancelled','uncertain')",arg,pid)
-check(q,'STATE',409);dk=q.cost
-extra.push(guard(db,'EXISTS(SELECT 1 FROM v7_outbox WHERE id=? AND status=?)',arg,q.status),s("UPDATE v7_outbox SET status='refunded' WHERE id=?",arg))
-}else if(admin){
-check(int(arg.xp,-100000,100000)&&int(arg.kr,-10000,10000)&&typeof arg.reason==='string'&&arg.reason.trim().length>=3&&arg.reason.length<=180)
-check(arg.rev===w.rev,'STALE',409)
-payout=Math.max(0,arg.xp);cost=Math.max(0,-arg.xp);dk=arg.kr;label=arg.reason
-}else check(false)
-if(!refund&&!admin){
-if(week.chat>=3)award(4,0)
-if(week.pet>=3)award(5,0)
-if(week.event>=2)award(6,0)
-if(week.craft>=1)award(7,0)
-if(!d.seasons.includes(c.season))d.seasons.push(c.season)
-dl=Math.max(0,payout-cost)
-}
-const dr=Math.min(5-day.rep,rep);day.rep+=dr
-const xp=w.xp+payout-cost,kr=w.kr+dk,life=w.life+dl
-check([xp,kr,life,w.rep+dr].every(x=>int(x)),'BALANCE',409)
-if(c.flags.achievements&&!refund&&!admin){
-const values={...d,items:Object.keys(d.inventory).length,level:level(life),seasons:d.seasons.length}
-const added=badges.filter(b=>values[b.key]>=b.n&&!d.grants.includes(b.name)).map(b=>b.name)
-d.grants.push(...added)
-if(added.length)extra.push(s('INSERT INTO v7_grant SELECT ?,value,? FROM json_each(?)',pid,t,JSON.stringify(added)))
-}
-const r={id,kind,at:t,v:c.v,cost,payout,net:payout-cost,dk,xp,kr,life,rep:w.rep+dr,label,item}
-const batch=[guard(db,'EXISTS(SELECT 1 FROM v7_control WHERE v=? AND frozen=0) AND EXISTS(SELECT 1 FROM v7_wallet w JOIN kr36_v4_balances b ON b.profile_id=w.pid WHERE w.pid=? AND w.rev=? AND b.revision=w.legacy_rev AND w.banned=?)',c.v,pid,w.rev,w.banned),
-s('UPDATE v7_wallet SET rev=rev+1,xp=?,kr=?,life=?,rep=?,data=? WHERE pid=?',xp,kr,life,r.rep,JSON.stringify(d),pid),
-s('INSERT INTO v7_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,w.rev+1,kind,fp,r.net,dk,dl,dr,JSON.stringify(r),c.v,t),...extra]
-if(admin||refund)batch.push(s('INSERT INTO v7_audit(actor,action,detail,at) VALUES(?,?,?,?)',actor,kind,JSON.stringify(r),t))
-if(day.quests.length)batch.push(s('INSERT OR REPLACE INTO v7_archive VALUES(?,?,?,?)',pid,day.key,c.season,JSON.stringify(day.quests)))
-try{await db.batch(batch);return r}catch(err){
-if(!/constraint|UNIQUE/i.test(err.message))throw err
-}
-}
-check(false,'BUSY',409)
+export async function apply(db, uid, id, kind, arg, t, actor = uid) {
+  check(typeof id === 'string' && /^[a-z0-9:_-]{8,128}$/i.test(id));
+  const fp = await hash(JSON.stringify([uid, actor, kind, arg]));
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const prev = await one(db, 'SELECT fingerprint,receipt FROM v7_ledger WHERE id=?', id);
+    if (prev) {
+      check(prev.fingerprint === fp, 'CONFLICT', 409);
+      return JSON.parse(prev.receipt);
+    }
+    const c = await config(db),
+      w = await wallet(db, uid);
+    check(w, 'UNLINKED', 403);
+    const pid = w.pid,
+      refund = kind === 'refund',
+      admin = kind === 'adjust';
+    check(!c.frozen, 'DRIFT', 503);
+    check(
+      refund || admin || kind === 'settings' || (!w.banned && c.mode === 'normal' && !c.safe),
+      'READ_ONLY',
+      403,
+    );
+    const d = daily(w, c, t),
+      day = d.day,
+      week = d.week,
+      extra = [],
+      s = (q, ...a) => sql(db, q, ...a);
+    let cost = 0,
+      payout = 0,
+      dk = 0,
+      dl = 0,
+      rep = 0,
+      label = '',
+      item = null;
+    const flag = (k) => check(c.flags[k], 'DISABLED', 403);
+    function award(index, xp) {
+      const list = index < 4 ? day.quests : week.quests;
+      if (!c.flags.quest || list.includes(index)) return;
+      list.push(index);
+      payout += xp;
+      rep++;
+      d.materials += index < 4 ? 1 : 3;
+      give((d.completed || 0) % 12);
+      d.completed = (d.completed || 0) + 1;
+    }
+    function give(i) {
+      d.inventory[i] = (d.inventory[i] || 0) + 1;
+      item = d.lastItem = i;
+    }
+    if (kind === 'chat') {
+      flag('chat');
+      check(t >= (d.nextChat || 0) && day.chat < 60, 'COOLDOWN', 429);
+      d.nextChat = t + 600;
+      day.chat += 5;
+      payout += 5;
+      if (!day.active) {
+        day.active = true;
+        d.days++;
+        rep++;
+        week.chat++;
+        payout += 10;
+        if (d.days % 3 === 0) dk++;
+        award(0, 5);
+      }
+      if (!day.lastSample || t - day.lastSample >= 1200) {
+        day.windows = Math.min(3, (day.windows || 0) + 1);
+        day.lastSample = t;
+      }
+    } else if (kind === 'pet') {
+      flag('pet');
+      check(day.pet < 3 && t >= (d.nextPet || 0), 'COOLDOWN', 429);
+      d.nextPet = t + 1800;
+      d.pets++;
+      if (!day.pet) {
+        d.trust = Math.min(100, d.trust + 2);
+        week.pet++;
+      }
+      day.pet++;
+      payout += 4;
+      award(3, 5);
+      if (d.trust >= 60 && !day.bonus) {
+        day.bonus = true;
+        payout += 10;
+      }
+    } else if (kind === 'sample') {
+      flag('sample');
+      check(day.sample < (day.windows || 0), 'NO_SAMPLE', 409);
+      day.sample++;
+      payout += 4;
+      award(1, 5);
+    } else if (kind === 'capsule' || kind === 'experiment') {
+      flag(kind);
+      check(d.settings.risk, 'OPT_IN', 403);
+      const g = c[kind];
+      check(w.xp >= g.min_balance_xp, 'BALANCE', 409);
+      check(day[kind] < g.daily_cap && t >= (d[kind] || 0), 'COOLDOWN', 429);
+      if (kind === 'experiment') d.experiments++;
+      day[kind]++;
+      d[kind] = t + g.cooldown_seconds;
+      const o = outcome(g, draw());
+      cost = g.cost_xp;
+      payout = o.payout_xp;
+      label = o.name;
+    } else if (kind === 'wear') {
+      const titles = [
+        'Стажёр',
+        'Лаборант',
+        d.days >= 10 && 'Следопыт бункера',
+        d.experiments >= 25 && 'Укротитель Плазмы',
+        level(w.life) >= 20 && 'Создатель Вселенной',
+        level(w.life) >= 20 && 'Верховный Архитектор Сингулярности',
+        d.legacyTitle || d.title,
+      ];
+      const marks = [
+        '[Стажёр]',
+        d.pets >= 15 && '[🐾]',
+        level(w.life) >= 10 && '[⚡]',
+        d.legacyBadge || d.badge,
+      ];
+      check(
+        ['title', 'badge'].includes(arg?.slot) &&
+          typeof arg.value === 'string' &&
+          (!arg.value || (arg.slot === 'title' ? titles : marks).includes(arg.value)),
+        'LOCKED',
+        403,
+      );
+      d.legacyTitle ??= d.title || '';
+      d.legacyBadge ??= d.badge || '';
+      d[arg.slot] = arg.value;
+    } else if (kind === 'settings') {
+      check(
+        arg &&
+          ['hud', 'public', 'risk'].every((k) => typeof arg[k] === 'boolean') &&
+          specialties.includes(arg.specialty),
+      );
+      d.settings = { hud: arg.hud, public: arg.public, risk: arg.risk, specialty: arg.specialty };
+    } else if (kind === 'craft' || kind === 'recycle') {
+      check(int(arg, 0, 29));
+      if (kind === 'craft') {
+        const r = c.recipes.find((x) => x.item === arg);
+        check(r && d.materials >= r.materials, 'MATERIALS', 409);
+        d.materials -= r.materials;
+        give(arg);
+        week.craft++;
+      } else {
+        check(d.inventory[arg] > 1, 'DUPLICATE_REQUIRED', 409);
+        d.inventory[arg]--;
+        d.materials++;
+      }
+    } else if (kind === 'contribute') {
+      flag('events');
+      const e = await currentEvent(db, t);
+      check(e && e.state === 'active' && e.id === arg?.id, 'INACTIVE', 409);
+      const choice = String(arg.choice ?? '');
+      check(
+        e.kind === 1
+          ? choice === '36'
+          : e.kind === 4
+            ? choice === 'ядро'
+            : e.kind === 2
+              ? ['север', 'юг'].includes(choice)
+              : !choice,
+        'ANSWER',
+      );
+      const slot = e.kind === 3 ? Math.floor((t - e.start) / 300) : 0;
+      check(
+        !(await one(
+          db,
+          'SELECT 1 FROM v7_contribution WHERE event=? AND pid=? AND slot=?',
+          e.id,
+          pid,
+          slot,
+        )),
+        'CONTRIBUTED',
+        409,
+      );
+      extra.push(
+        guard(db, "EXISTS(SELECT 1 FROM v7_events WHERE id=? AND state='active' AND until>?)", e.id, t),
+        s('INSERT INTO v7_contribution VALUES(?,?,?,?)', e.id, pid, slot, choice),
+        s(
+          "UPDATE v7_events SET score=score+1,rev=rev+1,state=CASE WHEN score+1>=goal THEN 'resolving' ELSE state END WHERE id=?",
+          e.id,
+        ),
+      );
+      if (d.lastEvent !== e.id) {
+        d.lastEvent = e.id;
+        week.event++;
+        d.events++;
+        rep++;
+        const xp = Math.min(100 - day.event, e.reward);
+        day.event += xp;
+        payout += xp;
+        award(2, 10);
+        d.materials += 2;
+        give(e.kind === 7 ? 29 : 20 + ((d.events - 1) % 9));
+      }
+    } else if (kind === 'buy') {
+      flag('shop');
+      flag('overlay');
+      const e = c.effects.find((x) => x.id === arg);
+      check(e?.enabled && !c.overlay.pause, 'DISABLED', 409);
+      const h = await health(db, t);
+      check(h.obs && h.bot && h.queue < 12, 'OFFLINE', 409);
+      dk = -e.price_kr36;
+      label = e.name;
+      check(
+        !(await one(
+          db,
+          'SELECT 1 FROM v7_outbox WHERE at>? OR (kind=? AND at>?) LIMIT 1',
+          t - 5,
+          arg,
+          t - e.global_cooldown_seconds,
+        )),
+        'COOLDOWN',
+        429,
+      );
+      extra.push(
+        guard(
+          db,
+          "(SELECT count(*) FROM v7_outbox WHERE status IN ('queued','leased','started'))<12 AND NOT EXISTS(SELECT 1 FROM v7_outbox WHERE at>? OR (kind=? AND at>?)) AND (SELECT count(*) FROM v7_heartbeat WHERE name IN ('bot','obs') AND at>?)=2",
+          t - 5,
+          arg,
+          t - e.global_cooldown_seconds,
+          t - 45,
+        ),
+        s(
+          "INSERT INTO v7_outbox(id,pid,kind,cost,status,at,expires,duration) VALUES(?,?,?,?,'queued',?,?,?)",
+          id,
+          pid,
+          arg,
+          -dk,
+          t,
+          t + 120,
+          e.duration_seconds,
+        ),
+      );
+    } else if (refund) {
+      const q = await one(
+        db,
+        "SELECT * FROM v7_outbox WHERE id=? AND pid=? AND status IN ('failed','cancelled','uncertain')",
+        arg,
+        pid,
+      );
+      check(q, 'STATE', 409);
+      dk = q.cost;
+      extra.push(
+        guard(db, 'EXISTS(SELECT 1 FROM v7_outbox WHERE id=? AND status=?)', arg, q.status),
+        s("UPDATE v7_outbox SET status='refunded' WHERE id=?", arg),
+      );
+    } else if (admin) {
+      check(
+        int(arg.xp, -100000, 100000) &&
+          int(arg.kr, -10000, 10000) &&
+          typeof arg.reason === 'string' &&
+          arg.reason.trim().length >= 3 &&
+          arg.reason.length <= 180,
+      );
+      check(arg.rev === w.rev, 'STALE', 409);
+      payout = Math.max(0, arg.xp);
+      cost = Math.max(0, -arg.xp);
+      dk = arg.kr;
+      label = arg.reason;
+    } else check(false);
+    if (!refund && !admin && kind !== 'settings') {
+      if (week.chat >= 3) award(4, 0);
+      if (week.pet >= 3) award(5, 0);
+      if (week.event >= 2) award(6, 0);
+      if (week.craft >= 1) award(7, 0);
+      if (!d.seasons.includes(c.season)) d.seasons.push(c.season);
+      dl = Math.max(0, payout - cost);
+    }
+    const dr = Math.min(5 - day.rep, rep);
+    day.rep += dr;
+    const xp = w.xp + payout - cost,
+      kr = w.kr + dk,
+      life = w.life + dl;
+    check(
+      [xp, kr, life, w.rep + dr].every((x) => int(x)),
+      'BALANCE',
+      409,
+    );
+    if (c.flags.achievements && !refund && !admin && kind !== 'settings') {
+      const values = {
+        ...d,
+        items: Object.keys(d.inventory).length,
+        level: level(life),
+        seasons: d.seasons.length,
+      };
+      const added = badges
+        .filter((b) => values[b.key] >= b.n && !d.grants.includes(b.name))
+        .map((b) => b.name);
+      d.grants.push(...added);
+      if (added.length)
+        extra.push(
+          s('INSERT INTO v7_grant SELECT ?,value,? FROM json_each(?)', pid, t, JSON.stringify(added)),
+        );
+    }
+    const r = {
+      id,
+      kind,
+      at: t,
+      v: c.v,
+      cost,
+      payout,
+      net: payout - cost,
+      dk,
+      xp,
+      kr,
+      life,
+      rep: w.rep + dr,
+      label,
+      item,
+    };
+    const batch = [
+      guard(
+        db,
+        'EXISTS(SELECT 1 FROM v7_control WHERE v=? AND frozen=0) AND EXISTS(SELECT 1 FROM v7_wallet w JOIN kr36_v4_balances b ON b.profile_id=w.pid WHERE w.pid=? AND w.rev=? AND b.revision=w.legacy_rev AND w.banned=?)',
+        c.v,
+        pid,
+        w.rev,
+        w.banned,
+      ),
+      s(
+        'UPDATE v7_wallet SET rev=rev+1,xp=?,kr=?,life=?,rep=?,data=? WHERE pid=?',
+        xp,
+        kr,
+        life,
+        r.rep,
+        JSON.stringify(d),
+        pid,
+      ),
+      s(
+        'INSERT INTO v7_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        id,
+        pid,
+        w.rev + 1,
+        kind,
+        fp,
+        r.net,
+        dk,
+        dl,
+        dr,
+        JSON.stringify(r),
+        c.v,
+        t,
+      ),
+      ...extra,
+    ];
+    if (admin || refund)
+      batch.push(
+        s(
+          'INSERT INTO v7_audit(actor,action,detail,at) VALUES(?,?,?,?)',
+          actor,
+          kind,
+          JSON.stringify(r),
+          t,
+        ),
+      );
+    if (kind === 'settings' && !d.settings.hud)
+      batch.push(s('DELETE FROM v7_heartbeat WHERE name LIKE ?', 'hud:' + uid + ':%'));
+    if (day.quests.length)
+      batch.push(
+        s(
+          'INSERT OR REPLACE INTO v7_archive VALUES(?,?,?,?)',
+          pid,
+          day.key,
+          c.season,
+          JSON.stringify(day.quests),
+        ),
+      );
+    try {
+      await db.batch(batch);
+      return r;
+    } catch (err) {
+      if (!/constraint|UNIQUE/i.test(err.message)) throw err;
+    }
+  }
+  check(false, 'BUSY', 409);
 }

@@ -1,1 +1,19 @@
-{"name":"kripton-lab","version":"7.0.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test test/*.test.js","build":"wrangler deploy --dry-run --config admin/wrangler.toml","e2e":"node test/browser.js"},"devDependencies":{"playwright":"1.66.0","prettier":"3.10.2","wrangler":"4.173.1"}}
+{
+  "name": "kripton-lab",
+  "version": "7.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "wrangler deploy --dry-run --config admin/wrangler.toml",
+    "e2e": "node test/browser.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0",
+    "prettier": "3.10.2",
+    "wrangler": "4.173.1"
+  }
+}

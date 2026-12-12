@@ -1,0 +1,100 @@
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { build } from 'esbuild';
+import { schema } from '../tools/schema.js';
+import { defaults } from '../admin/catalog.js';
+import { hash } from '../admin/economy.js';
+import assert from 'node:assert/strict';
+const result = await build({
+  entryPoints: ['admin/worker.js'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  loader: { '.css': 'text', '.html': 'text', '.txt': 'text' },
+});
+const base = 'https://lab.test';
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: result.outputFiles[0].text,
+    d1Databases: ['DB'],
+    bindings: { ADMIN_ORIGIN: base, TWITCH_OWNER_ID: '9', V7_CUTOVER: 'approved' },
+    compatibilityDate: '2026-12-01',
+  }),
+);
+try {
+  const db = await mf.getD1Database('DB');
+  const legacy = `CREATE TABLE kr36_v4_profiles(profile_id INTEGER PRIMARY KEY,twitch_id TEXT,twitch_login TEXT,source_key TEXT,active_days INTEGER,title TEXT,badge TEXT,experiments INTEGER,accidents INTEGER);
+CREATE TABLE kr36_v4_balances(profile_id INTEGER PRIMARY KEY,xp INTEGER,isotopes INTEGER,revision INTEGER);
+CREATE TABLE kr36_v4_achievements(profile_id INTEGER,achievement_id TEXT);
+CREATE TABLE kr36_v4_state(id INTEGER,snapshot_id TEXT);
+CREATE TABLE kr36_import_users(snapshot_id TEXT,source_key TEXT,raw_json TEXT);
+INSERT INTO kr36_v4_profiles VALUES(1,'1','tester','tester',3,'','',2,1);
+INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
+  const exec = async (s) =>
+    db.batch(
+      s
+        .trim()
+        .split(/;\r?\n/)
+        .map((q) => db.prepare(q)),
+    );
+  await exec(legacy);
+  await exec(schema);
+  await exec(schema);
+  const c = structuredClone(defaults);
+  c.mode = 'normal';
+  c.safe = false;
+  c.flags.capsule = true;
+  await db.prepare("INSERT INTO v7_config VALUES(2,?,'test',1)").bind(JSON.stringify(c)).run();
+  await db.prepare('UPDATE v7_control SET v=2').run();
+  const ticket = 'a'.repeat(64);
+  await db
+    .prepare("INSERT INTO v7_sessions VALUES(?,'1','tester',unixepoch()+45,'')")
+    .bind(await hash('ticket:' + ticket))
+    .run();
+  const exchange = () =>
+    mf.dispatchFetch(base + '/v7/session', {
+      method: 'POST',
+      headers: {
+        Origin: base,
+        Cookie: '__Host-kr36_ticket=' + ticket,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+  const session = (await (await exchange()).json()).token;
+  assert(session);
+  assert.equal((await exchange()).status, 401);
+
+  const request = async (path, b) => {
+    const r = await mf.dispatchFetch(base + path, {
+      method: b ? 'POST' : 'GET',
+      headers: {
+        Origin: 'https://ilya427855-max.github.io',
+        Authorization: 'Bearer ' + session,
+        'Content-Type': 'application/json',
+      },
+      body: b ? JSON.stringify(b) : undefined,
+    });
+    const data = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(data).slice(0, 150));
+    return data;
+  };
+  assert.equal((await request('/v7/me')).profile.xp, 500);
+  await request('/v7/action', {
+    id: crypto.randomUUID(),
+    kind: 'settings',
+    arg: { hud: true, risk: true, public: false, specialty: 'Инженер' },
+  });
+  const id = crypto.randomUUID();
+  const results = await Promise.all(
+    Array.from({ length: 50 }, () => request('/v7/action', { id, kind: 'capsule' })),
+  );
+  assert.equal(new Set(results.map((x) => x.xp)).size, 1);
+  assert.equal((await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='capsule'").first()).n, 1);
+  assert.equal(await db.prepare('SELECT * FROM v7_drift').first(), null);
+  console.log(
+    'Miniflare worker + D1: double migration, private session, opt-in, 50 concurrent HTTP retries, 1 receipt, zero drift',
+  );
+} finally {
+  await mf.dispose();
+}

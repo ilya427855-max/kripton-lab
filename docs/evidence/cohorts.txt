@@ -1,0 +1,12 @@
+{"name":"low","day":30,"emitted":4247872,"spent":559740,"net":3688132,"p":[460,606,793],"level":4,"below250":0,"zero":0,"kr":2,"effectDemand":3075}
+{"name":"low","day":90,"emitted":13187223,"spent":1686840,"net":11500383,"p":[1078,1384,1738],"level":7,"below250":0,"zero":0,"kr":3,"effectDemand":19583}
+{"name":"low","day":180,"emitted":28184962,"spent":3383250,"net":24801712,"p":[2264,2717,3213],"level":9,"below250":0,"zero":0,"kr":5,"effectDemand":47552}
+{"name":"low","day":365,"emitted":59119827,"spent":6855150,"net":52264677,"p":[4801,5464,6168],"level":12,"below250":0,"zero":0,"kr":8,"effectDemand":109017}
+{"name":"medium","day":30,"emitted":33221060,"spent":23127150,"net":10093910,"p":[675,1165,1930],"level":8,"below250":10,"zero":0,"kr":3,"effectDemand":15955}
+{"name":"medium","day":90,"emitted":103514475,"spent":69707930,"net":33806545,"p":[2495,3525,4905],"level":14,"below250":0,"zero":0,"kr":6,"effectDemand":64835}
+{"name":"medium","day":180,"emitted":209287450,"spent":139738930,"net":69548520,"p":[5560,7075,8985],"level":19,"below250":0,"zero":0,"kr":10,"effectDemand":143664}
+{"name":"medium","day":365,"emitted":426796520,"spent":283460520,"net":143336000,"p":[12205,14450,17145],"level":26,"below250":0,"zero":0,"kr":17,"effectDemand":309079}
+{"name":"high","day":30,"emitted":93547802,"spent":83200790,"net":10347012,"p":[247,1075,2546],"level":12,"below250":1042,"zero":0,"kr":3,"effectDemand":26715}
+{"name":"high","day":90,"emitted":298257590,"spent":267861250,"net":30396340,"p":[1188,3117,5571],"level":20,"below250":107,"zero":0,"kr":8,"effectDemand":101087}
+{"name":"high","day":180,"emitted":608372655,"spent":548443570,"net":59929085,"p":[3059,6057,9546],"level":28,"below250":16,"zero":0,"kr":13,"effectDemand":217708}
+{"name":"high","day":365,"emitted":1245482610,"spent":1125727490,"net":119755120,"p":[7557,12048,17118],"level":39,"below250":0,"zero":0,"kr":23,"effectDemand":460898}

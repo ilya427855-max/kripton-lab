@@ -1,101 +1,264 @@
-import {check,level,levels,ranks,specialties,badges} from './catalog.js'
-import {one,rows,sql,guard,config,apply,daily,hash,wallet,currentEvent,health,reconcile} from './economy.js'
-import {chat,relay,service,limit,top,settle} from './stream.js'
-import {control,report,role} from './control.js'
-export const site='https://ilya427855-max.github.io'
-export async function register(env,uid,login,verified=false){
-const db=env.DB,w=await wallet(db,uid),s=(q,...a)=>sql(db,q,...a)
-if(w&&w.login===login)return
-const c=await config(db)
-if(c.safe||c.mode!=='normal'||c.frozen||env.V7_CUTOVER!=='approved')return
-if(!verified){
-const {findTwitch}=await import('./register-v4.js')
-check(await findTwitch(env,uid,login),'IDENTITY',403)
+import { check, level, levels, ranks, specialties, badges } from './catalog.js';
+import {
+  one,
+  rows,
+  sql,
+  guard,
+  config,
+  apply,
+  daily,
+  hash,
+  wallet,
+  currentEvent,
+  health,
+  reconcile,
+} from './economy.js';
+import { chat, relay, service, limit, top, settle } from './stream.js';
+import { refreshChannel, channel } from './twitch.js';
+import { control, report, role } from './control.js';
+export const site = 'https://ilya427855-max.github.io';
+export async function register(env, uid, login, verified = false) {
+  const db = env.DB,
+    w = await wallet(db, uid),
+    s = (q, ...a) => sql(db, q, ...a);
+  if (w && w.login === login) return;
+  const c = await config(db);
+  if (c.safe || c.mode !== 'normal' || c.frozen || env.V7_CUTOVER !== 'approved') return;
+  if (!verified) {
+    const { findTwitch } = await import('./register-v4.js');
+    check(await findTwitch(env, uid, login), 'IDENTITY', 403);
+  }
+  const batch = [
+    guard(
+      db,
+      "NOT EXISTS(SELECT 1 FROM kr36_v4_profiles WHERE (identity_kind='legacy_login' AND source_key=?) OR (twitch_login=? AND twitch_id<>?)) AND EXISTS(SELECT 1 FROM v7_control WHERE v=? AND frozen=0)",
+      login,
+      login,
+      uid,
+      c.v,
+    ),
+  ];
+  if (w) batch.push(s('UPDATE kr36_v4_profiles SET twitch_login=? WHERE twitch_id=?', login, uid));
+  else {
+    const pid = '(SELECT profile_id FROM kr36_v4_profiles WHERE twitch_id=?)';
+    batch.push(
+      s(
+        "INSERT INTO kr36_v4_profiles(source_key,identity_kind,twitch_id,twitch_login,active_days,experiments,accidents,title,badge) VALUES(?,'twitch',?,?,0,0,0,'','')",
+        'twitch:' + uid,
+        uid,
+        login,
+      ),
+      s('INSERT INTO kr36_v4_balances(profile_id,xp,isotopes) VALUES(' + pid + ',0,0)', uid),
+      s(
+        'INSERT INTO v7_wallet(pid,xp,life,kr,data,legacy_rev) VALUES(' + pid + ',0,0,0,?,0)',
+        uid,
+        JSON.stringify({ days: 0, trust: 20, legacy: [] }),
+      ),
+      s(
+        "INSERT INTO v7_ledger SELECT 'opening:'||pid,pid,0,'opening','',0,0,0,0,'{}',?,unixepoch() FROM v7_wallet WHERE pid=" +
+          pid,
+        c.v,
+        uid,
+      ),
+    );
+  }
+  try {
+    await db.batch(batch);
+  } catch (e) {
+    if (!/constraint/i.test(e.message)) throw e;
+  }
 }
-const batch=[guard(db,"NOT EXISTS(SELECT 1 FROM kr36_v4_profiles WHERE (identity_kind='legacy_login' AND source_key=?) OR (twitch_login=? AND twitch_id<>?)) AND EXISTS(SELECT 1 FROM v7_control WHERE v=? AND frozen=0)",login,login,uid,c.v)]
-if(w)batch.push(s('UPDATE kr36_v4_profiles SET twitch_login=? WHERE twitch_id=?',login,uid))
-else{
-const pid='(SELECT profile_id FROM kr36_v4_profiles WHERE twitch_id=?)'
-batch.push(s("INSERT INTO kr36_v4_profiles(source_key,identity_kind,twitch_id,twitch_login,active_days,experiments,accidents,title,badge) VALUES(?,'twitch',?,?,0,0,0,'','')",'twitch:'+uid,uid,login),
-s('INSERT INTO kr36_v4_balances(profile_id,xp,isotopes) VALUES('+pid+',0,0)',uid),
-s("INSERT INTO v7_wallet(pid,xp,life,kr,data,legacy_rev) VALUES("+pid+",0,0,0,?,0)",uid,JSON.stringify({days:0,trust:20,legacy:[]})),
-s("INSERT INTO v7_ledger SELECT 'opening:'||pid,pid,0,'opening','',0,0,0,0,'{}',?,unixepoch() FROM v7_wallet WHERE pid="+pid,c.v,uid))
+async function body(req, max) {
+  check(req.headers.get('content-type')?.split(';')[0] === 'application/json' && req.body, 'TYPE', 415);
+  const reader = req.body.getReader(),
+    bytes = new Uint8Array(max);
+  let n = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    if (n + part.value.length > max) {
+      await reader.cancel();
+      check(false, 'SIZE', 413);
+    }
+    bytes.set(part.value, n);
+    n += part.value.length;
+  }
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder().decode(bytes.subarray(0, n)));
+  } catch {}
+  check(data && typeof data === 'object' && !Array.isArray(data));
+  return data;
 }
-try{await db.batch(batch)}catch(e){if(!/constraint/i.test(e.message))throw e}
+async function route(req, env, u, t, admin) {
+  const db = env.DB,
+    p = u.pathname,
+    m = req.method,
+    o = req.headers.get('Origin');
+  check(u.origin === env.ADMIN_ORIGIN && (!o || o === site || o === env.ADMIN_ORIGIN), 'ORIGIN', 403);
+  if (p === '/health' && m === 'GET') return { release: '7.0.0' };
+  if (m === 'OPTIONS') return {};
+  const svc = ['/v7/bot', '/v7/relay', '/ready'].includes(p);
+  check(m === 'GET' || (m === 'POST' && (svc || o)), 'ORIGIN', 403);
+  const b = m === 'POST' ? await body(req, p === '/v7/admin' ? 65536 : 4096) : {};
+  if (svc) {
+    await service(req, env, b, t, p === '/v7/bot' ? 'bot' : 'overlay');
+    if (p === '/ready') return report(db, t);
+    const c = await config(db);
+    return p === '/v7/bot'
+      ? chat(env, b, t, c, (id, name) => register(env, id, name))
+      : relay(db, b, t, c);
+  }
+  if (m === 'GET' && p === '/v7/catalog')
+    return { ...(await config(db)), levels, ranks, specialties, badges };
+  if (m === 'GET' && p === '/v7/status')
+    return {
+      twitch: await channel(db, t),
+      ...(await health(db, t)),
+      event: await currentEvent(db, t),
+      time: t,
+      cooldowns: await rows(db, 'SELECT kind,max(at) at FROM v7_outbox GROUP BY kind'),
+    };
+  if (m === 'GET' && p === '/v7/top') return { items: await top(db, await config(db)) };
+  if (p === '/v7/session' && m === 'POST' && o === env.ADMIN_ORIGIN) {
+    const ticket = /(?:^|;\s*)__Host-kr36_ticket=([0-9a-f]{64})(?:;|$)/.exec(
+      req.headers.get('Cookie') || '',
+    )?.[1];
+    check(ticket && ticket.length === 64, 'AUTH', 401);
+    const token = crypto.randomUUID() + crypto.randomUUID();
+    const s = await one(
+      db,
+      'UPDATE v7_sessions SET token=?,expires=? WHERE token=? AND expires>? RETURNING uid',
+      await hash(token),
+      t + 3600,
+      await hash('ticket:' + ticket),
+      t,
+    );
+    check(s, 'AUTH', 401);
+    return { token };
+  }
+  const a = admin && o === env.ADMIN_ORIGIN ? await admin() : null;
+  const token = await hash((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
+  const user = a
+    ? { uid: a.owner_id, login: a.owner_login }
+    : await one(db, 'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?', token, t);
+  check(user, 'AUTH', 401);
+  const uid = user.uid;
+  await limit(db, 'user:' + uid, t, 60, 60);
+  if (p === '/v7/logout' && m === 'POST') {
+    await sql(db, 'DELETE FROM v7_sessions WHERE token=?', token).run();
+    return { ok: true };
+  }
+  if (p === '/v7/admin' && m === 'POST') return control(env, uid, b, t);
+  const w = await wallet(db, uid);
+  if (p === '/v7/me' && m === 'GET') {
+    const c = await config(db);
+    return {
+      login: user.login,
+      avatar: user.avatar,
+      role: role(env, uid),
+      profile: w
+        ? {
+            xp: w.xp,
+            life: w.life,
+            kr: w.kr,
+            rep: w.rep,
+            banned: w.banned,
+            level: level(w.life),
+            ...daily(w, c, t),
+          }
+        : null,
+      recent: w
+        ? await rows(
+            db,
+            'SELECT day,season,body FROM v7_archive WHERE pid=? ORDER BY day DESC LIMIT 30',
+            w.pid,
+          )
+        : [],
+    };
+  }
+  check(w, 'UNLINKED', 403);
+  if (p === '/v7/history' && m === 'GET') {
+    const start = Number(u.searchParams.get('from') || 0),
+      offset = Number(u.searchParams.get('offset') || 0);
+    check(Number.isSafeInteger(start) && Number.isSafeInteger(offset) && offset >= 0);
+    return {
+      items: (
+        await rows(
+          db,
+          'SELECT l.receipt,l.kind,l.at,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id WHERE l.pid=? AND l.at>=? ORDER BY l.rev DESC LIMIT 20 OFFSET ?',
+          w.pid,
+          start,
+          offset,
+        )
+      ).map((x) => ({ ...JSON.parse(x.receipt), kind: x.kind, at: x.at, status: x.status })),
+    };
+  }
+  check(
+    p === '/v7/action' &&
+      m === 'POST' &&
+      [
+        'wear',
+        'settings',
+        'experiment',
+        'capsule',
+        'pet',
+        'sample',
+        'buy',
+        'craft',
+        'recycle',
+        'contribute',
+      ].includes(b.kind) &&
+      /^[a-f0-9-]{36}$/.test(b.id) &&
+      Object.keys(b).every((k) => ['id', 'kind', 'arg'].includes(k)),
+  );
+  return apply(db, uid, 'web:' + uid + ':' + b.id, b.kind, b.arg ?? null, t);
 }
-async function body(req,max){
-check(req.headers.get('content-type')?.split(';')[0]==='application/json'&&req.body,'TYPE',415)
-const reader=req.body.getReader(),bytes=new Uint8Array(max)
-let n=0
-while(true){const part=await reader.read();if(part.done)break
-if(n+part.value.length>max){await reader.cancel();check(false,'SIZE',413)}
-bytes.set(part.value,n);n+=part.value.length}
-let data
-try{data=JSON.parse(new TextDecoder().decode(bytes.subarray(0,n)))}catch{}
-check(data&&typeof data==='object'&&!Array.isArray(data))
-return data
+export async function api(req, env, u, t, admin) {
+  const id = crypto.randomUUID(),
+    headers = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'private,no-store',
+      'X-Content-Type-Options': 'nosniff',
+      Vary: 'Origin',
+      'X-Request-Id': id,
+    };
+  if (req.headers.get('Origin') === site)
+    Object.assign(headers, {
+      'Access-Control-Allow-Origin': site,
+      'Access-Control-Allow-Headers': 'authorization,content-type',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    });
+  try {
+    const data = await route(req, env, u, t, admin),
+      text = JSON.stringify(data);
+    if (u.pathname === '/v7/catalog' && req.method === 'GET') {
+      headers.ETag = '"' + (await hash(text)) + '"';
+      headers['Cache-Control'] = 'public,max-age=30,must-revalidate';
+      if (req.headers.get('If-None-Match') === headers.ETag)
+        return new Response(null, { status: 304, headers });
+    }
+    return new Response(text, { headers });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: e.status ? e.code : 'UNAVAILABLE', request: id }), {
+      status: e.status || 503,
+      headers,
+    });
+  }
 }
-async function route(req,env,u,t,admin){
-const db=env.DB,p=u.pathname,m=req.method,o=req.headers.get('Origin')
-check(u.origin===env.ADMIN_ORIGIN&&(!o||o===site||o===env.ADMIN_ORIGIN),'ORIGIN',403)
-if(p==='/health'&&m==='GET')return {release:'7.0.0'}
-if(m==='OPTIONS')return {}
-const svc=['/v7/bot','/v7/relay','/ready'].includes(p)
-check(m==='GET'||m==='POST'&&(svc||o),'ORIGIN',403)
-const b=m==='POST'?await body(req,p==='/v7/admin'?65536:4096):{}
-if(svc){
-await service(req,env,b,t,p==='/v7/bot'?'bot':'overlay')
-if(p==='/ready')return report(db,t)
-const c=await config(db)
-return p==='/v7/bot'?chat(env,b,t,c,(id,name)=>register(env,id,name)):relay(db,b,t,c)
-}
-if(m==='GET'&&p==='/v7/catalog')return {...await config(db),levels,ranks,specialties,badges}
-if(m==='GET'&&p==='/v7/status')return {...await health(db,t),event:await currentEvent(db,t),time:t,cooldowns:await rows(db,'SELECT kind,max(at) at FROM v7_outbox GROUP BY kind')}
-if(m==='GET'&&p==='/v7/top')return {items:await top(db,await config(db))}
-if(p==='/v7/session'&&m==='GET'&&o===env.ADMIN_ORIGIN){
-const ticket=req.headers.get('X-Ticket')
-check(ticket&&ticket.length===64,'AUTH',401)
-const token=crypto.randomUUID()+crypto.randomUUID()
-const s=await one(db,'UPDATE v7_sessions SET token=?,expires=? WHERE token=? AND expires>? RETURNING uid',await hash(token),t+3600,await hash('ticket:'+ticket),t)
-check(s,'AUTH',401);return {token}
-}
-const a=admin&&o===env.ADMIN_ORIGIN?await admin():null
-const token=await hash((req.headers.get('Authorization')||'').replace(/^Bearer /,''))
-const user=a?{uid:a.owner_id,login:a.owner_login}:await one(db,'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?',token,t)
-check(user,'AUTH',401)
-const uid=user.uid
-await limit(db,'user:'+uid,t,40,60)
-if(p==='/v7/logout'&&m==='POST'){await sql(db,'DELETE FROM v7_sessions WHERE token=?',token).run();return {ok:true}}
-if(p==='/v7/admin'&&m==='POST')return control(env,uid,b,t)
-const w=await wallet(db,uid)
-if(p==='/v7/me'&&m==='GET'){
-const c=await config(db)
-return {login:user.login,avatar:user.avatar,role:role(env,uid),profile:w?{xp:w.xp,life:w.life,kr:w.kr,rep:w.rep,banned:w.banned,level:level(w.life),...daily(w,c,t)}:null,
-recent:w?await rows(db,'SELECT day,season,body FROM v7_archive WHERE pid=? ORDER BY day DESC LIMIT 30',w.pid):[]}
-}
-check(w,'UNLINKED',403)
-if(p==='/v7/history'&&m==='GET'){
-const start=Number(u.searchParams.get('from')||0),offset=Number(u.searchParams.get('offset')||0)
-check(Number.isSafeInteger(start)&&Number.isSafeInteger(offset)&&offset>=0)
-return {items:(await rows(db,'SELECT l.receipt,l.kind,l.at,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id WHERE l.pid=? AND l.at>=? ORDER BY l.rev DESC LIMIT 20 OFFSET ?',w.pid,start,offset)).map(x=>({...JSON.parse(x.receipt),kind:x.kind,at:x.at,status:x.status}))}
-}
-check(p==='/v7/action'&&m==='POST'&&['wear','settings','experiment','capsule','pet','sample','buy','craft','recycle','contribute'].includes(b.kind)&&/^[a-f0-9-]{36}$/.test(b.id)&&Object.keys(b).every(k=>['id','kind','arg'].includes(k)))
-return apply(db,uid,'web:'+uid+':'+b.id,b.kind,b.arg??null,t)
-}
-export async function api(req,env,u,t,admin){
-const id=crypto.randomUUID(),headers={'Content-Type':'application/json','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Vary':'Origin','X-Request-Id':id}
-if(req.headers.get('Origin')===site)Object.assign(headers,{'Access-Control-Allow-Origin':site,'Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'})
-try{
-const data=await route(req,env,u,t,admin),text=JSON.stringify(data)
-if(u.pathname==='/v7/catalog'&&req.method==='GET'){
-headers.ETag='"'+await hash(text)+'"';headers['Cache-Control']='public,max-age=30,must-revalidate'
-if(req.headers.get('If-None-Match')===headers.ETag)return new Response(null,{status:304,headers})
-}
-return new Response(text,{headers})
-}catch(e){return new Response(JSON.stringify({error:e.status?e.code:'UNAVAILABLE',request:id}),{status:e.status||503,headers})}
-}
-export async function scheduled(event,env){
-const db=env.DB,t=Math.floor(event.scheduledTime/1000)
-await reconcile(db);await currentEvent(db,t);await settle(db,t)
-await db.batch(['v7_seen','v7_sessions'].map(k=>sql(db,'DELETE FROM '+k+' WHERE expires<?',t)).concat(sql(db,'DELETE FROM v7_rate WHERE at<?',t-3600),sql(db,"DELETE FROM v7_heartbeat WHERE at<?",t-120)))
+export async function scheduled(event, env) {
+  const db = env.DB,
+    t = Math.floor(event.scheduledTime / 1000);
+  await refreshChannel(env, t);
+  await reconcile(db);
+  await currentEvent(db, t);
+  await settle(db, t);
+  await db.batch(
+    ['v7_seen', 'v7_sessions']
+      .map((k) => sql(db, 'DELETE FROM ' + k + ' WHERE expires<?', t))
+      .concat(
+        sql(db, 'DELETE FROM v7_rate WHERE at<?', t - 3600),
+        sql(db, "DELETE FROM v7_heartbeat WHERE name<>'twitch' AND at<?", t - 120),
+      ),
+  );
 }

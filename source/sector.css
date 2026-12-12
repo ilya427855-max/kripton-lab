@@ -1,42 +1,265 @@
-#flakes{position:fixed;inset:72px 0 0;pointer-events:none;z-index:4;width:100%;height:calc(100% - 72px)}
-#weather,.topbar-right .icon-button,#oauth{min-width:44px;min-height:44px}
-#weather{font-size:23px}
-#weather[aria-pressed=true]{color:#a3fff4;background:#19404a}
-#oauth img{width:26px;border-radius:50%}
-.topbar .system-status{display:none}
-#v7-signal{font:600 11px monospace;letter-spacing:1px;color:#83dcd7}
-#tab-catalog{display:block}
-.advanced{margin:14px 0 22px;color:#bdd3db;font-size:14px}
-.advanced summary,#sector summary{cursor:pointer;min-height:44px;padding:14px 4px}
-.advanced .kr36-switches{grid-template-columns:repeat(auto-fit,minmax(172px,1fr))}
-#sector{margin:28px 0;scroll-margin-top:100px}
-#sector h2{font:700 clamp(22px,3vw,32px) Unbounded,sans-serif;margin:9px 0}
-.sector-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.sector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:14px}
-.sector-grid article,#sector details{background:linear-gradient(124deg,#192e3c,#111c27);border:1px solid #345061;border-radius:18px;padding:20px;min-width:0;overflow-wrap:anywhere}
-#sector details{margin:12px 0;padding:5px 18px;scroll-margin-top:88px}
-#sector details[open]{padding-bottom:18px}
-#sector summary,.sector-grid h3{font:600 15px/1.5 Unbounded,sans-serif;color:#e7f0f3}
-#sector p,.sector-grid p,#sector label{font-size:14px;line-height:1.55;color:#c3d7df;margin:9px 0}
-#sector p strong,.sector-grid h4{color:#97f2e9}
-#sector button,#sector select,#sector input:not([type=checkbox]),#shop7 button,#sector a{min-height:44px;padding:10px 14px;margin:4px 6px 4px 0;border-radius:10px;background:#1c3945;border:1px solid #40707a;color:#b9f4f0;font:600 14px 'Golos Text',sans-serif;max-width:100%;display:inline-flex;align-items:center;cursor:pointer}
-#sector input[type=checkbox]{accent-color:#83dcd7;width:19px;height:19px;margin-right:10px}
-#sector label{display:flex;align-items:center;min-height:44px}
-#sector button.primary,#shop7 button{background:#83dcd7;color:#0b202a}
-#sector button:disabled,#shop7 button:disabled{cursor:default;opacity:.66}
-#sector table{width:100%;font:13px/1.5 'Golos Text',sans-serif;text-align:right;margin:14px 0;font-variant-numeric:tabular-nums}
-#sector td,#sector th{border-bottom:1px solid #314856;padding:6px 1px}
-#sector td:first-child,#sector th:first-child{text-align:left}
-#sector .animal{display:flex;align-items:center;gap:12px;background:radial-gradient(ellipse at 15% 68%,#275666,#172933 55%,#131f29)}
-#cat{width:38%;max-width:200px;flex-shrink:0}
-#sector progress{width:100%;accent-color:#83dcd7}
-#sector .shelf{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(174px,1fr))}
-#sector .shelf section{background:#0d1922;border-radius:12px;padding:14px}
-#sector .shelf b{font-size:24px;color:#83dcd7;margin-right:8px}
-#sector .shelf small{display:block;color:#b8ccd7}
-#sector[aria-busy=true] #notice7:before{content:'◌ ';color:#83dcd7}
-:focus-visible{outline:3px solid #f9d99c!important;outline-offset:3px}
-@media(max-width:1120px){#v7-signal,.topbar .breadcrumb{display:none}}
-@media(max-width:680px){.topbar .topbar-right{gap:4px}.topbar .topbar-right .twitch-link{display:none}#oauth{font-size:12px;padding:6px;max-width:108px;overflow:hidden}.sector-grid article{padding:14px}#sector .animal{flex-direction:column}#cat{width:150px}#sector details{padding:6px 10px}#sector #odds article{padding:7px}#sector table{font-size:12px}#sector summary{font-size:13px}}
-@media(max-width:374px){.topbar a[href="#log"]{display:none}}
-@media(prefers-reduced-motion:no-preference){.confirmed .capsule-object{animation:unlock7 .75s ease-out!important}@keyframes unlock7{50%{transform:translateY(-12px) rotate(12deg);filter:drop-shadow(0 0 14px #83dcd7)}}}
+#flakes {
+  position: fixed;
+  inset: 72px 0 0;
+  pointer-events: none;
+  z-index: 4;
+  width: 100%;
+  height: calc(100% - 72px);
+}
+#weather,
+.topbar-right .icon-button,
+#oauth {
+  min-width: 44px;
+  min-height: 44px;
+}
+#weather {
+  font-size: 23px;
+}
+#weather[aria-pressed='true'] {
+  color: #a3fff4;
+  background: #19404a;
+}
+#oauth img {
+  width: 26px;
+  border-radius: 50%;
+}
+.topbar .system-status {
+  display: none;
+}
+#v7-signal {
+  font: 600 11px monospace;
+  letter-spacing: 1px;
+  color: #83dcd7;
+}
+#tab-catalog {
+  display: block;
+}
+.advanced {
+  margin: 14px 0 22px;
+  color: #bdd3db;
+  font-size: 14px;
+}
+.advanced summary,
+#sector summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 14px 4px;
+}
+.advanced .kr36-switches {
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+}
+#sector {
+  margin: 28px 0;
+  scroll-margin-top: 100px;
+}
+#sector h2 {
+  font:
+    700 clamp(22px, 3vw, 32px) Unbounded,
+    sans-serif;
+  margin: 9px 0;
+}
+.sector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.sector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+  gap: 14px;
+}
+.sector-grid article,
+#sector details {
+  background: linear-gradient(124deg, #192e3c, #111c27);
+  border: 1px solid #345061;
+  border-radius: 18px;
+  padding: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#sector details {
+  margin: 12px 0;
+  padding: 5px 18px;
+  scroll-margin-top: 88px;
+}
+#sector details[open] {
+  padding-bottom: 18px;
+}
+#sector summary,
+.sector-grid h3 {
+  font:
+    600 15px/1.5 Unbounded,
+    sans-serif;
+  color: #e7f0f3;
+}
+#sector p,
+.sector-grid p,
+#sector label {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #c3d7df;
+  margin: 9px 0;
+}
+#sector p strong,
+.sector-grid h4 {
+  color: #97f2e9;
+}
+#sector button,
+#sector select,
+#sector input:not([type='checkbox']),
+#shop7 button,
+#sector a {
+  min-height: 44px;
+  padding: 10px 14px;
+  margin: 4px 6px 4px 0;
+  border-radius: 10px;
+  background: #1c3945;
+  border: 1px solid #40707a;
+  color: #b9f4f0;
+  font:
+    600 14px 'Golos Text',
+    sans-serif;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+#sector input[type='checkbox'] {
+  accent-color: #83dcd7;
+  width: 19px;
+  height: 19px;
+  margin-right: 10px;
+}
+#sector label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+#sector button.primary,
+#shop7 button {
+  background: #83dcd7;
+  color: #0b202a;
+}
+#sector button:disabled,
+#shop7 button:disabled {
+  cursor: default;
+  opacity: 0.66;
+}
+#sector table {
+  width: 100%;
+  font:
+    13px/1.5 'Golos Text',
+    sans-serif;
+  text-align: right;
+  margin: 14px 0;
+  font-variant-numeric: tabular-nums;
+}
+#sector td,
+#sector th {
+  border-bottom: 1px solid #314856;
+  padding: 6px 1px;
+}
+#sector td:first-child,
+#sector th:first-child {
+  text-align: left;
+}
+#sector .animal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: radial-gradient(ellipse at 15% 68%, #275666, #172933 55%, #131f29);
+}
+#cat {
+  width: 38%;
+  max-width: 200px;
+  flex-shrink: 0;
+}
+#sector progress {
+  width: 100%;
+  accent-color: #83dcd7;
+}
+#sector .shelf {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
+}
+#sector .shelf section {
+  background: #0d1922;
+  border-radius: 12px;
+  padding: 14px;
+}
+#sector .shelf b {
+  font-size: 24px;
+  color: #83dcd7;
+  margin-right: 8px;
+}
+#sector .shelf small {
+  display: block;
+  color: #b8ccd7;
+}
+#sector[aria-busy='true'] #notice7:before {
+  content: '◌ ';
+  color: #83dcd7;
+}
+:focus-visible {
+  outline: 3px solid #f9d99c !important;
+  outline-offset: 3px;
+}
+@media (max-width: 1120px) {
+  #v7-signal,
+  .topbar .breadcrumb {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .topbar .topbar-right {
+    gap: 4px;
+  }
+  .topbar .topbar-right .twitch-link {
+    display: none;
+  }
+  #oauth {
+    font-size: 12px;
+    padding: 6px;
+    max-width: 108px;
+    overflow: hidden;
+  }
+  .sector-grid article {
+    padding: 14px;
+  }
+  #sector .animal {
+    flex-direction: column;
+  }
+  #cat {
+    width: 150px;
+  }
+  #sector details {
+    padding: 6px 10px;
+  }
+  #sector #odds article {
+    padding: 7px;
+  }
+  #sector table {
+    font-size: 12px;
+  }
+  #sector summary {
+    font-size: 13px;
+  }
+}
+@media (max-width: 374px) {
+  .topbar a[href='#log'] {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .confirmed .capsule-object {
+    animation: unlock7 0.75s ease-out !important;
+  }
+  @keyframes unlock7 {
+    50% {
+      transform: translateY(-12px) rotate(12deg);
+      filter: drop-shadow(0 0 14px #83dcd7);
+    }
+  }
+}

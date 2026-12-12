@@ -1,0 +1,29 @@
+﻿param()
+. "$PSScriptRoot/tools/local.ps1"
+$issues=New-Object System.Collections.Generic.List[string]
+Show-LabPrograms
+function Test-LabGate([string]$Label,[scriptblock]$Test){
+ try{if(& $Test){Write-Output "PASS $Label";return}}catch{}
+ $issues.Add($Label); Write-Output "BLOCKED $Label"
+}
+Test-LabGate 'Worker 7.0.0' { (Invoke-RestMethod "$Worker/health" -TimeoutSec 8).release -eq '7.0.0' }
+Test-LabGate 'Pages 7.0.0' { (Invoke-WebRequest -UseBasicParsing "https://ilya427855-max.github.io/kripton-lab/?check=$([guid]::NewGuid())" -TimeoutSec 10).Content.Contains('name="kripton-release" content="7.0.0"') }
+Test-LabGate 'OBS running' { Get-Process obs64 -ErrorAction Stop }
+Test-LabGate 'Streamer.bot running' { Get-Process Streamer.bot -ErrorAction Stop }
+Test-LabGate 'OBS browser sources, audio files and authenticated relay' {
+ $r=Invoke-RestMethod 'http://127.0.0.1:17336/status' -TimeoutSec 3
+ $r.online -and $r.audio -and $r.connected
+}
+$state=$null
+try{$state=Get-LabStatus}catch{}
+Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 7 -and $state.release -eq '7.0.0' }
+Test-LabGate 'Ledger and safety' { $state -and $state.drift -eq 0 -and !$state.config.frozen -and !$state.config.safe -and $state.config.mode -eq 'normal' }
+Test-LabGate 'Twitch channel identity via Helix' { $state.twitch.verified }
+Test-LabGate 'Bot and OBS heartbeats' { $state.bot -and $state.obs }
+Test-LabGate 'Delivery queue' { $state -and $state.queue -lt 12 -and !($state.pending|Where-Object status -eq uncertain) }
+Test-LabGate 'Owner OAuth, channel, test receipt, event, HUD, audio, restart and stop verified for this SHA today' {
+ $proof=Get-Content -Raw "$Lab/private/live.json"|ConvertFrom-Json
+ $proof.sha -eq (git rev-parse HEAD) -and $proof.version -eq $state.config.v -and $proof.date -eq (Get-Date -Format yyyyMMdd) -and $proof.passed -eq 'L01-L05'
+}
+if($issues.Count){Write-Output "NOT READY ($($issues.Count))";exit 1}
+Write-Output 'READY TO STREAM';exit 0

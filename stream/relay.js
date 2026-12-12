@@ -1,0 +1,166 @@
+import http from 'node:http';
+import { readFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+const url = 'https://kripton-lab-admin.ilya427855.workers.dev';
+const key = process.env.KR36_OVERLAY_TOKEN;
+if (!key || key.length < 48) throw Error('KR36_OVERLAY_TOKEN missing');
+const local = join(process.env.LOCALAPPDATA || process.cwd(), 'KriptonLab', 'stream');
+mkdirSync(local, { recursive: true });
+const journal = join(local, 'seen.txt');
+const seen = new Set(existsSync(journal) ? readFileSync(journal, 'utf8').trim().split('\n') : []);
+const clients = new Map(),
+  host = '127.0.0.1:17336',
+  channels = ['all', 'cat', 'hud', 'effects'];
+let running,
+  last = 0,
+  stop = -1;
+const now = () => Math.floor(Date.now() / 1000);
+const online = () => clients.has('all') || channels.slice(1).every((k) => clients.has(k));
+const audio = () => [0, 1, 2].every((i) => existsSync(join(local, 'radio' + i + '.wav')));
+async function call(data) {
+  const res = await fetch(url + '/v7/relay', {
+    method: 'POST',
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...data, time: now(), nonce: crypto.randomUUID() }),
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw Error('relay ' + res.status);
+  return res.json();
+}
+const ack = (ack, e) => call({ ack, id: e.id, lease: e.lease });
+const files = {
+  '/overlay.js': ['overlay.js', 'text/javascript'],
+  '/overlay.css': ['overlay.css', 'text/css'],
+  '/cat.js': ['../source/cat.js', 'text/javascript'],
+  '/kr36.png': ['../source/kr36.png', 'image/png'],
+};
+function handler(req, res) {
+  const path = req.url;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+  );
+  const reject = () => {
+    res.writeHead(403);
+    res.end();
+  };
+  if (
+    req.headers.host !== host ||
+    (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+    ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])
+  )
+    return reject();
+  if (
+    path === '/done' &&
+    req.method === 'POST' &&
+    req.headers.origin === 'http://' + host &&
+    Number(req.headers['content-length']) <= 200
+  ) {
+    let body = '';
+    req.on('data', (b) => (body += b));
+    req.on('end', async () => {
+      try {
+        const e = running;
+        if (!e || e.id !== JSON.parse(body).id) return reject();
+        await ack('delivered', e);
+        running = null;
+        res.end('ok');
+      } catch {
+        reject();
+      }
+    });
+    return;
+  }
+  if (req.method !== 'GET') return reject();
+  if (path === '/status') {
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(
+      JSON.stringify({
+        online: online(),
+        audio: audio(),
+        connected: now() - last < 20,
+        channels: [...clients.keys()],
+      }),
+    );
+  }
+  if (path.startsWith('/events/')) {
+    const k = path.slice(8);
+    if (!channels.includes(k) || clients.has(k) || (k === 'all' ? clients.size > 0 : clients.has('all')))
+      return reject();
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
+    res.write(': connected\n\n');
+    clients.set(k, res);
+    res.on('close', () => clients.delete(k));
+    return;
+  }
+  let entry = channels.includes(path.slice(1)) ? ['overlay.html', 'text/html'] : files[path];
+  if (/^\/radio[012]\.wav$/.test(path)) entry = [join(local, path.slice(1)), 'audio/wav'];
+  if (!entry) return reject();
+  try {
+    const bytes = readFileSync(entry[1] === 'audio/wav' ? entry[0] : new URL(entry[0], import.meta.url));
+    res.setHeader('Content-Type', entry[1]);
+    res.end(bytes);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+}
+const send = (x) => {
+  for (const [k, r] of clients) {
+    const packet = { ...x };
+    if (k !== 'all') {
+      if (k !== 'hud') delete packet.hud;
+      if (k !== 'cat') delete packet.reaction;
+      if (k === 'hud') delete packet.effect;
+    }
+    r.write('data: ' + JSON.stringify(packet) + '\n\n');
+  }
+};
+http
+  .createServer(handler)
+  .listen(17336, '127.0.0.1', () => console.log('KR36 overlay on http://' + host));
+let wait = 5000;
+const recent = new Map();
+for (;;) {
+  try {
+    if (clients.size) {
+      const x = await call({ online: online() && audio() });
+      last = now();
+      if (stop !== x.stop || x.clear) {
+        running = null;
+        stop = x.stop;
+      }
+      for (const [k, at] of recent) if (at < last - 120) recent.delete(k);
+      const fresh = (y) => {
+        const k = JSON.stringify(y);
+        if (recent.has(k)) return false;
+        recent.set(k, last);
+        return true;
+      };
+      if (x.hud) x.hud = x.hud.filter(fresh);
+      if (x.reaction && !fresh(x.reaction)) delete x.reaction;
+      if (x.effect) {
+        const e = x.effect;
+        if (!online() || seen.has(e.id)) {
+          await ack('failed', e);
+          delete x.effect;
+        } else {
+          appendFileSync(journal, e.id + '\n', { flush: true });
+          seen.add(e.id);
+          await ack('started', e);
+          running = e;
+          delete x.effect.lease;
+        }
+      }
+      send(x);
+    }
+    wait = 5000;
+  } catch {
+    send({ clear: true });
+    wait = Math.min(30000, wait * 2);
+  }
+  await delay(wait);
+}

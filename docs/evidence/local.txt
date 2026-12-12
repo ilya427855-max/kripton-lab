@@ -1,0 +1,34 @@
+Syntax, Pages paths, balance and secret patterns OK
+✔ math, thresholds, ranges, rejection, Moscow midnight (3.6759ms)
+✔ 50 copies, changed payload, distinct parallel actions, persisted receipt (58.4494ms)
+✔ chat, trust, samples, quests, inventory and active days (26.5268ms)
+✔ offline, injection between write and outbox, lost ack, refund once (17.6579ms)
+✔ RBAC, publish and rollback, events, safe, freeze (24.4355ms)
+✔ origin, payload, user isolation, service auth, replay and fallback (50.8301ms)
+✔ sleep, wake, coalescing, priority, stop and bounded queue (1.5992ms)
+✔ privacy, bot loop, HUD, bounded rate and delivery (32.4218ms)
+✔ two-step adjustment, limit and duplicate receipt (11.2436ms)
+10 p95 ms 10.1 heap MB 8
+50 p95 ms 45.4 heap MB 8
+100 p95 ms 87.1 heap MB 11
+✔ synthetic viewer activity and ledger p95 (175.2978ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 349.5032
+Miniflare worker + D1: double migration, private session, opt-in, 50 concurrent HTTP retries, 1 receipt, zero drift
+--dry-run: exiting now.
+layout, snow persistence 1920
+layout, snow persistence 1366
+layout, snow persistence 390
+layout, snow persistence 360
+layout, snow persistence 320
+local login, capsule, pet, admin, CSP OK
+OBS local alarm, HUD, stop { x: 1532, y: 28, width: 360, height: 147.53125 }
+Local checks passed. Production unchanged. Run CHECK_STREAM_READY.cmd for live checks.
+{ pass: 1, profiles: 52, achievements: 250, drift: 0, integrity: 'ok' }
+{ pass: 2, profiles: 52, achievements: 250, drift: 0, integrity: 'ok' }

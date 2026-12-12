@@ -1,0 +1,14 @@
+Streamer.bot.exe 1.0.7
+obs64.exe 33.0.3
+BLOCKED Worker 7.0.0
+BLOCKED Pages 7.0.0
+BLOCKED OBS running
+BLOCKED Streamer.bot running
+BLOCKED OBS browser sources, audio files and authenticated relay
+BLOCKED Worker relay credential and D1 schema
+BLOCKED Ledger and safety
+BLOCKED Twitch channel identity via Helix
+BLOCKED Bot and OBS heartbeats
+BLOCKED Delivery queue
+BLOCKED Owner OAuth, channel, test receipt, event, HUD, audio, restart and stop verified for this SHA today
+NOT READY (11)
