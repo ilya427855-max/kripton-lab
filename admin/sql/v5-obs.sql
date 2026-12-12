@@ -38,3 +38,13 @@ BEGIN
  INSERT INTO kr36_v5_achievements(profile_id,code) SELECT NEW.profile_id,CASE NEW.sku WHEN 'alarm' THEN 'KR-22' ELSE 'KR-33' END WHERE NEW.sku IN('alarm','mint') ON CONFLICT(profile_id,code) DO NOTHING;
  INSERT INTO kr36_v5_achievements(profile_id,code) VALUES(NEW.profile_id,'KR-11') ON CONFLICT(profile_id,code) DO NOTHING;
 END;
+-- Protect state transitions as well as economic ledger writes.
+CREATE TRIGGER IF NOT EXISTS kr36_v5_obs_transition BEFORE UPDATE OF status ON kr36_v5_obs_jobs
+BEGIN
+ SELECT CASE WHEN NOT (
+  (OLD.status='queued' AND NEW.status='running' AND NEW.lease IS NOT NULL AND length(NEW.lease)=36 AND NEW.started_at=unixepoch() AND OLD.expires_at>unixepoch() AND NEW.expires_at=NEW.started_at+30+CASE NEW.sku WHEN 'mint' THEN 12 WHEN 'diversion' THEN 6 ELSE 180 END AND EXISTS(SELECT 1 FROM kr36_v5_obs_ready))
+  OR (OLD.status='running' AND NEW.status='delivered' AND NEW.lease=OLD.lease AND NEW.finished_at=unixepoch() AND OLD.expires_at>unixepoch() AND OLD.started_at+CASE OLD.sku WHEN 'mint' THEN 12 WHEN 'diversion' THEN 6 ELSE 180 END<=unixepoch() AND EXISTS(SELECT 1 FROM kr36_v5_obs_ready))
+  OR (OLD.status IN('queued','running') AND NEW.status='refund_pending')
+  OR (OLD.status='refund_pending' AND NEW.status='refunded' AND EXISTS(SELECT 1 FROM kr36_v4_ledger WHERE event_id='refund:'||OLD.event_id AND kind='obs_refund'))
+ ) THEN RAISE(ABORT,'invalid_obs_transition') END;
+END;
