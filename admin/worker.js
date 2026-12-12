@@ -17,7 +17,7 @@ const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameS
 function cookies(req){return Object.fromEntries((req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.includes('=')).map(x=>[x.slice(0,x.indexOf('=')),x.slice(x.indexOf('=')+1)]));}
 function redirect(url,set=[]){const h=new Headers({...headers,Location:url});for(const c of set)h.append('Set-Cookie',c);return new Response(null,{status:303,headers:h});}
 function config(env){if(!env.DB||!env.TWITCH_CLIENT_ID||!env.TWITCH_CLIENT_SECRET||!/^\d+$/.test(env.TWITCH_OWNER_ID||'')||!env.ADMIN_ORIGIN)return false;try{const u=new URL(env.ADMIN_ORIGIN);return u.protocol==='https:'&&u.origin===env.ADMIN_ORIGIN;}catch{return false;}}
-function validReward(b){return b&&typeof b==='object'&&typeof b.id==='string'&&idPattern.test(b.id)&&typeof b.login==='string'&&loginPattern.test(b.login)&&Number.isSafeInteger(b.xp)&&b.xp>=0&&b.xp<=100000&&Number.isSafeInteger(b.isotopes)&&b.isotopes>=0&&b.isotopes<=10000&&(b.xp>0||b.isotopes>0)&&typeof b.reason==='string'&&b.reason.trim().length>=3&&b.reason.trim().length<=200;}
+function validReward(b){return b&&typeof b==='object'&&typeof b.id==='string'&&idPattern.test(b.id)&&typeof b.login==='string'&&loginPattern.test(b.login)&&Number.isSafeInteger(b.xp)&&b.xp>=-100000&&b.xp<=100000&&Number.isSafeInteger(b.isotopes)&&b.isotopes>=-10000&&b.isotopes<=10000&&(b.xp!==0||b.isotopes!==0)&&typeof b.reason==='string'&&b.reason.trim().length>=3&&b.reason.trim().length<=200;}
 async function readBody(req){if(!(req.headers.get('Content-Type')||'').startsWith('application/json'))return null;const length=Number(req.headers.get('Content-Length')||0);if(length>4096)return null;const reader=req.body?.getReader();if(!reader)return null;let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();return null;}chunks.push(value);}const all=new Uint8Array(size);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}return JSON.parse(new TextDecoder().decode(all));}catch{return null;}}
 async function session(req,env){const token=cookies(req)[SESSION];if(!/^[a-f0-9]{64}$/.test(token||''))return null;const s=await env.DB.prepare('SELECT owner_id,owner_login,expires_at FROM sessions WHERE token_hash=? AND expires_at>?').bind(await hash(token),now()).first();return s&&s.owner_id===env.TWITCH_OWNER_ID?s:null;}
 // V4 migration preview: imported snapshot is read-only. Existing economy stays unchanged.
@@ -60,18 +60,31 @@ async function economyV4(req,env,u){
  (SELECT COALESCE(SUM(xp),0) FROM kr36_v4_balances) total_xp,
  (SELECT COALESCE(SUM(isotopes),0) FROM kr36_v4_balances) total_kr36,
  (SELECT COUNT(*) FROM kr36_v4_ledger WHERE kind='admin_reward') admin_rewards,
- (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard_v2')) reward_triggers,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard_v2','kr36_v4_admin_credit_guard_v3')) reward_triggers,
  (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard') obsolete_guard,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard_v3') adjustment_guard,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_apply') apply_guard,
  (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='kr36_v4_admin_state') admin_gate_installed
  FROM kr36_v4_state WHERE id=1`).first();
  if(!row)return null;
  const gate=row.admin_gate_installed===1?await db.prepare('SELECT enabled FROM kr36_v4_admin_state WHERE id=1').first():null;
- const ready=row.reward_triggers===2&&row.obsolete_guard===0&&!!gate;
- return {...row,admin_credits_enabled:gate?.enabled===1,rewards_ready:ready,can_grant:ready&&gate.enabled===1};
+ const ready=row.reward_triggers===2&&row.apply_guard===1&&row.obsolete_guard===0&&!!gate;
+ return {...row,admin_credits_enabled:gate?.enabled===1,rewards_ready:ready,can_grant:ready&&gate.enabled===1,can_debit:ready&&gate.enabled===1&&row.adjustment_guard===1};
  };
  if(m==='GET'&&p==='/api/v4/economy'){
   const row=await status();if(!row)return json({error:'Рабочая экономика не создана'},503);
   return json({version:'4-economy',source:'d1',...row});
+ }
+ if(m==='GET'&&p==='/api/v4/viewers'){
+  const q=(u.searchParams.get('q')||'').trim().toLowerCase().slice(0,40);
+  const page=Number(u.searchParams.get('page')||0);
+  if(!Number.isSafeInteger(page)||page<0||page>100000)return json({error:'Некорректная страница'},400);
+  const rows=await db.prepare(`SELECT p.profile_id,CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END login,p.identity_kind,b.xp,b.isotopes
+   FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
+   WHERE instr(lower(CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END),?)>0
+   ORDER BY b.xp DESC,p.profile_id LIMIT 51 OFFSET ?`).bind(q,page*50).all();
+  const items=rows.results||[];
+  return json({items:items.slice(0,50),has_more:items.length>50,page});
  }
  if(m==='GET'&&p==='/api/v4/balance'){
   const login=u.searchParams.get('login');if(!loginPattern.test(login||''))return json({error:'Некорректный Twitch-ник'},400);
@@ -94,7 +107,8 @@ async function economyV4(req,env,u){
   const lookup=()=>db.prepare('SELECT event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason FROM kr36_v4_ledger WHERE event_id=?').bind(id).first();
   const result=(r,replay)=>r&&r.kind==='admin_reward'&&r.profile_id===b.profile_id&&r.xp_delta===b.xp&&r.isotopes_delta===b.isotopes&&r.reason===reason?json({ok:true,replay,receipt:r},replay?200:201):json({error:'Конфликт идентификатора операции'},409);
   const prior=await lookup();if(prior)return result(prior,true);
-  const state=await status();if(!state||!state.can_grant)return json({error:'Ручные начисления отключены'},409);
+  const state=await status();if(!state||!state.can_grant)return json({error:'Ручные операции отключены'},409);
+  if((b.xp<0||b.isotopes<0)&&!state.can_debit)return json({error:'Установите SQL V4.9 для списаний'},409);
   const write=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason)
    SELECT ?,p.profile_id,'admin_reward',?,?,bal.xp+?,bal.isotopes+?,?
    FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id
@@ -102,12 +116,13 @@ async function economyV4(req,env,u){
    AND NOT EXISTS (SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
    AND EXISTS (SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_admin_state a ON a.id=s.id WHERE s.id=1 AND a.enabled=1)
    AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_apply')
-   AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard_v2')
+   AND 1=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_guard_v2','kr36_v4_admin_credit_guard_v3'))
+   AND ((?>=0 AND ?>=0) OR EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard_v3'))
    AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard')
    AND ((p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?))
-   AND bal.xp+?<=2147483647 AND bal.isotopes+?<=2147483647
-   AND 1=(SELECT COUNT(*) FROM kr36_v4_profiles q WHERE (q.identity_kind='legacy_login' AND q.source_key=?) OR (q.identity_kind='twitch' AND q.twitch_login=?))`).bind(id,b.xp,b.isotopes,b.xp,b.isotopes,reason,b.profile_id,id,b.login,b.login,b.xp,b.isotopes,b.login,b.login).run();
-  const saved=await lookup();if(!saved)return json({error:'Начисление не выполнено: профиль, режим или лимит'},409);
+   AND bal.xp+? BETWEEN 0 AND 2147483647 AND bal.isotopes+? BETWEEN 0 AND 2147483647
+   AND 1=(SELECT COUNT(*) FROM kr36_v4_profiles q WHERE (q.identity_kind='legacy_login' AND q.source_key=?) OR (q.identity_kind='twitch' AND q.twitch_login=?))`).bind(id,b.xp,b.isotopes,b.xp,b.isotopes,reason,b.profile_id,id,b.xp,b.isotopes,b.login,b.login,b.xp,b.isotopes,b.login,b.login).run();
+  const saved=await lookup();if(!saved)return json({error:'Операция не выполнена: профиль, режим, недостаточный баланс или лимит'},409);
   return result(saved,write.meta.changes!==1);
  }
  return json({error:'Не найдено'},404);
@@ -200,7 +215,7 @@ async function handle(req,env){
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
  if(p==='/api/v4/identities'||p.startsWith('/api/v4/identity/'))return identityV4(req,env,u,s,{json,readBody});
- if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history'].includes(p))return economyV4(req,env,u);
+ if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history','/api/v4/viewers'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
  if(m==='POST'&&p==='/auth/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await hash(cookies(req)[SESSION])).run();return response(JSON.stringify({ok:true}),'application/json',200,{'Set-Cookie':cookie(SESSION,'',0)});}
  if(m==='GET'&&p==='/api/me')return json({login:s.owner_login});
