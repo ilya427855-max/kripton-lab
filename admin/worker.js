@@ -1,4 +1,4 @@
-import { publicCosmetics } from './market-v5.js';
+import { publicCosmetics, publicMilestones } from './market-v5.js';
 import { playerV4, isPlayerCallback } from './player-v4.js';
 import { capsuleStatus, issueCapsule } from './capsule-v4.js';
 import { identityV4 } from './identity-v4.js';
@@ -177,7 +177,7 @@ async function publicV4(req,env,u){
    if(rows.length>1)return send({error:'Неоднозначный профиль'},409);
    if(!rows.length)return send(null);
    const r=rows[0],counter=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,cosmetics:await publicCosmetics(db,r.profile_id),capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
+   return send({version:'4-public',source:'d1',mode:r.mode,user:r.user,xp:r.xp,isotopes:r.isotopes,days:r.days,experiments:r.experiments,accidents:r.accidents,title:r.title,badge:r.badge,last_updated:r.last_updated,chat:counter(r.chat),catActions:r.new_account===1?r.cat_since_migration:counter(r.catActions)===null?null:counter(r.catActions)+r.cat_since_migration,catActionsSinceMigration:r.cat_since_migration,cosmetics:await publicCosmetics(db,r.profile_id),...await publicMilestones(db,r.profile_id),capsules_enabled:(await capsuleStatus(db)).can_capsule,capsule_eligible:r.identity_kind==='twitch'&&!['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(r.user)});
   }
   if(path==='/public/v4/leaderboard'){
    const result=await db.prepare(`WITH candidates AS (
