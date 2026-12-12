@@ -1,3 +1,4 @@
+import { identityV4 } from './identity-v4.js';
 import { botV4 } from './bot-v4.js';
 import HTML from './admin.html';
 import CSS from './admin.css';
@@ -189,6 +190,7 @@ async function handle(req,env){
  }
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
+ if(p==='/api/v4/identities'||p.startsWith('/api/v4/identity/'))return identityV4(req,env,u,s,{json,readBody});
  if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
  if(m==='POST'&&p==='/auth/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await hash(cookies(req)[SESSION])).run();return response(JSON.stringify({ok:true}),'application/json',200,{'Set-Cookie':cookie(SESSION,'',0)});}
