@@ -9,8 +9,8 @@ const SERVICE=new Set(['wizebot','nightbot','streamelements','streamlabs','moobo
 const eventOK=e=>typeof e==='string'&&e.startsWith('market:')&&UUID.test(e.slice(7));
 function tokenOK(req,env){const k=env.KR36_OBS_TOKEN,a=req.headers.get('Authorization')||'';if(!TOKEN.test(k||'')||!a.startsWith('Bearer ')||a.length!==71)return false;let d=0;for(let i=0;i<64;i++)d|=k.charCodeAt(i)^a.charCodeAt(i+7);return d===0}
 async function installed(db){
- const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v5_obs_state','kr36_v5_obs_jobs')) tables,(SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='kr36_v5_obs_ready') views,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_obs_reserve_guard','kr36_v5_obs_reserve_apply','kr36_v5_obs_refund_guard','kr36_v5_obs_refund_apply','kr36_v5_obs_delivered')) triggers").first();
- return r?.tables===2&&r.views===1&&r.triggers===5;
+ const r=await db.prepare("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('kr36_v5_obs_state','kr36_v5_obs_jobs')) tables,(SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='kr36_v5_obs_ready') views,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_obs_reserve_guard','kr36_v5_obs_reserve_apply','kr36_v5_obs_refund_guard','kr36_v5_obs_refund_apply','kr36_v5_obs_delivered','kr36_v5_obs_transition')) triggers").first();
+ return r?.tables===2&&r.views===1&&r.triggers===6;
 }
 export async function sweepObs(db){
  if(!db||!await installed(db))return;
@@ -45,7 +45,7 @@ export async function reserveObs(db,identity,b,send){
   const w=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason)
   SELECT ?,p.profile_id,'obs_reserve',0,-c.price,bal.xp,bal.isotopes-c.price,c.sku FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id JOIN kr36_v5_catalog c ON c.sku=? AND c.price=? AND c.slot='effect'
   WHERE p.profile_id=? AND p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=? AND bal.isotopes>=c.price AND EXISTS(SELECT 1 FROM kr36_v5_obs_ready) AND NOT EXISTS(SELECT 1 FROM kr36_v4_ledger WHERE event_id=?) AND NOT EXISTS(SELECT 1 FROM kr36_v5_obs_jobs WHERE status IN('queued','running'))
-  AND 5=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_obs_reserve_guard','kr36_v5_obs_reserve_apply','kr36_v5_obs_refund_guard','kr36_v5_obs_refund_apply','kr36_v5_obs_delivered'))`).bind(event,b.sku,b.price,p.profile_id,identity.twitch_id,identity.login,event).run();
+  AND 6=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_obs_reserve_guard','kr36_v5_obs_reserve_apply','kr36_v5_obs_refund_guard','kr36_v5_obs_refund_apply','kr36_v5_obs_delivered','kr36_v5_obs_transition'))`).bind(event,b.sku,b.price,p.profile_id,identity.twitch_id,identity.login,event).run();
   const saved=await receipt();return saved?reply(saved,w.meta.changes!==1):send({ok:false,status:'obs_busy'});
  }catch{const saved=await receipt();return saved?reply(saved,true):send({ok:false,status:'obs_busy'})}
 }
