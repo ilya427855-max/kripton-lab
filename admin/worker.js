@@ -63,11 +63,12 @@ async function economyV4(req,env,u){
  (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard_v2','kr36_v4_admin_credit_guard_v3')) reward_triggers,
  (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard') obsolete_guard,
  (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard_v3') adjustment_guard,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_apply') apply_guard,
  (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='kr36_v4_admin_state') admin_gate_installed
  FROM kr36_v4_state WHERE id=1`).first();
  if(!row)return null;
  const gate=row.admin_gate_installed===1?await db.prepare('SELECT enabled FROM kr36_v4_admin_state WHERE id=1').first():null;
- const ready=row.reward_triggers===2&&row.obsolete_guard===0&&!!gate;
+ const ready=row.reward_triggers===2&&row.apply_guard===1&&row.obsolete_guard===0&&!!gate;
  return {...row,admin_credits_enabled:gate?.enabled===1,rewards_ready:ready,can_grant:ready&&gate.enabled===1,can_debit:ready&&gate.enabled===1&&row.adjustment_guard===1};
  };
  if(m==='GET'&&p==='/api/v4/economy'){
