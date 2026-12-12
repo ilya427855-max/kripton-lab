@@ -18,8 +18,9 @@ export async function issueCapsule(db,b,send){
  if(SERVICE.has(b.login))return send({ok:false,status:'excluded'});
  if(!(await capsuleStatus(db)).can_capsule)return send({ok:false,status:'maintenance'});
  const now=Math.floor(Date.now()/1000),day=dayOf(now);
- const rows=(await db.prepare("SELECT p.profile_id FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id WHERE p.identity_kind='twitch' AND p.twitch_login=? LIMIT 2").bind(b.login).all()).results||[];
+ const rows=(await db.prepare("SELECT p.profile_id,b.xp FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id WHERE p.identity_kind='twitch' AND p.twitch_login=? LIMIT 2").bind(b.login).all()).results||[];
  if(rows.length!==1)return send({ok:false,status:'identity_pending'});
+ if(rows[0].xp<250)return send({ok:false,status:'rank_required'});
  const id=rows[0].profile_id;
  // Historical claimed capsules are never reissued on their original UTC day.
  const legacy=await db.prepare("SELECT 1 found FROM kr36_import_capsules a JOIN kr36_v4_state s ON s.snapshot_id=a.snapshot_id JOIN kr36_v4_profiles p ON p.source_key=a.source_key WHERE p.profile_id=? AND a.claim_date=? AND a.claimed=1 LIMIT 1").bind(id,day).first();
