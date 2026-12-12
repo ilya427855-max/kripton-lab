@@ -19,8 +19,8 @@ function tokenOK(req,env){
 function rollExperiment(kind,xp,isotopes){return riskOutcome(EXPERIMENT_RULES[kind],xp,isotopes)}
 async function getState(db){
  return db.prepare(`SELECT s.mode,t.experiments_enabled,
- (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard_v2','kr36_v4_experiment_apply_v2')) experiment_triggers,
- (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard','kr36_v4_experiment_apply')) obsolete_experiment_triggers
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_experiment_guard','kr36_v5_experiment_apply')) experiment_triggers,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard','kr36_v4_experiment_apply','kr36_v4_experiment_guard_v2','kr36_v4_experiment_apply_v2')) obsolete_experiment_triggers
  FROM kr36_v4_state s JOIN kr36_v4_bot_state t ON t.id=s.id WHERE s.id=1`).first();
 }
 function ready(s){return !!s&&s.experiment_triggers===2&&s.obsolete_experiment_triggers===0}
@@ -52,7 +52,7 @@ export async function botV4(req,env,u,{json,readBody}){
   return send({ok:true,status:'applied',replay:repeated,event_id:b.event_id.toLowerCase(),action:r.kind,outcome:r.outcome,xp_delta:r.xp_delta,isotopes_delta:r.isotopes_delta,xp:r.xp_after,isotopes:r.isotopes_after});
  };
  const prior=await receipt();if(prior)return replay(prior,true);
- if(b.confirmed_risk!==true)return send({ok:false,status:'risk_confirmation_required'});
+ if(b.action!=='experiment')return send({ok:false,status:'retired_action'});
  if(['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot'].includes(b.login))return send({ok:false,status:'excluded'});
  const s=await getState(db);
  if(!enabled(s))return send({ok:false,status:'maintenance'});
@@ -60,19 +60,21 @@ export async function botV4(req,env,u,{json,readBody}){
  const p=await db.prepare(`SELECT p.profile_id,p.twitch_login,b.xp,b.isotopes,b.revision FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
  WHERE p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=?`).bind(b.twitch_id,b.login).first();
  if(!p)return send({ok:false,status:'identity_pending'});
+ const consent=await db.prepare('SELECT version FROM kr36_v5_risk_consent WHERE profile_id=? AND version=5').bind(p.profile_id).first();
+ if(!consent)return send({ok:false,status:'risk_confirmation_required'});
+ if(p.xp<250)return send({ok:false,status:'rank_required'});
  const cd=await db.prepare('SELECT COALESCE(MAX(available_at),0) until_at FROM kr36_v4_cooldowns WHERE profile_id=? AND action IN (?,?)').bind(p.profile_id,b.action,'experiment_lock').first();
  if(cd&&cd.until_at>now)return send({ok:false,status:'cooldown',retry_after:cd.until_at-now});
- if(b.action==='catalyst'&&p.isotopes<2)return send({ok:false,status:'insufficient_isotopes'});
  const r=rollExperiment(b.action,p.xp,p.isotopes);
  // One guarded insert plus SQLite triggers. No separate balance update, no lost-update race.
  const write=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason,created_at)
  SELECT ?,p.profile_id,?,?,?,?,?,?,? FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id
  WHERE p.profile_id=? AND p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=? AND bal.revision=? AND bal.xp=? AND bal.isotopes=?
  AND NOT EXISTS (SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
- AND NOT EXISTS (SELECT 1 FROM kr36_v4_cooldowns WHERE profile_id=p.profile_id AND action IN (?,?) AND available_at>?)
+ AND NOT EXISTS (SELECT 1 FROM kr36_v4_cooldowns WHERE profile_id=p.profile_id AND action IN (?,?,'catalyst') AND available_at>?)
  AND EXISTS (SELECT 1 FROM kr36_v4_state s JOIN kr36_v4_bot_state t ON t.id=s.id WHERE s.id=1 AND s.mode='live' AND t.experiments_enabled=1)
- AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard_v2','kr36_v4_experiment_apply_v2'))
- AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard','kr36_v4_experiment_apply'))`).bind(event,b.action,r.xp_delta,r.isotopes_delta,r.xp_after,r.isotopes_after,r.outcome,now,p.profile_id,b.twitch_id,b.login,p.revision,p.xp,p.isotopes,event,b.action,'experiment_lock',now).run();
+ AND 2=(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v5_experiment_guard','kr36_v5_experiment_apply'))
+ AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_experiment_guard','kr36_v4_experiment_apply','kr36_v4_experiment_guard_v2','kr36_v4_experiment_apply_v2'))`).bind(event,b.action,r.xp_delta,r.isotopes_delta,r.xp_after,r.isotopes_after,r.outcome,now,p.profile_id,b.twitch_id,b.login,p.revision,p.xp,p.isotopes,event,b.action,'experiment_lock',now).run();
  const saved=await receipt();if(saved)return replay(saved,write.meta.changes!==1);
  // A concurrent credit, cooldown or mode transition invalidated our revision; no write occurred.
  return send({ok:false,status:'retry'});
