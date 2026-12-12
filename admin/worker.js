@@ -1,4 +1,4 @@
-import { obsV5, sweepObs } from './obs-v5.js';
+import { obsV5, sweepObs, ownerObs } from './obs-v5.js';
 import { publicCosmetics, publicMilestones } from './market-v5.js';
 import { playerV4, isPlayerCallback } from './player-v4.js';
 import { capsuleStatus, issueCapsule } from './capsule-v4.js';
@@ -232,6 +232,7 @@ async function handle(req,env){
  }
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
+ if(p==='/api/v5/obs'||p==='/api/v5/obs/switch')return ownerObs(req,env,u,{json,readBody});
  if(p==='/api/v4/identities'||p.startsWith('/api/v4/identity/'))return identityV4(req,env,u,s,{json,readBody});
  if(['/api/v4/economy','/api/v4/balance','/api/v4/grant','/api/v4/history','/api/v4/viewers'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
