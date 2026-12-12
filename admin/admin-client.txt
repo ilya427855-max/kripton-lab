@@ -4,6 +4,7 @@ const STORE='kr36_v4_pending_grant_v1';
 let selected=null, economy=null, pending=null, storageError=false, busy=false, authenticated=false, lookupSeq=0;
 const status=t=>{$('status').textContent=t};
 const fmt=n=>Number(n).toLocaleString('ru-RU');
+const signed=n=>(n>0?'+':'')+fmt(n);
 async function api(path,method='GET',body){
  const r=await fetch(path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
  const data=await r.json().catch(()=>({error:'Ошибка сервера'}));
@@ -11,7 +12,7 @@ async function api(path,method='GET',body){
  return data;
 }
 function validPending(p){
- return p&&typeof p.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.id)&&typeof p.login==='string'&&/^[a-z0-9_]{3,25}$/.test(p.login)&&Number.isSafeInteger(p.profile_id)&&p.profile_id>0&&Number.isInteger(p.xp)&&p.xp>=0&&p.xp<=100000&&Number.isInteger(p.isotopes)&&p.isotopes>=0&&p.isotopes<=10000&&(p.xp>0||p.isotopes>0)&&typeof p.reason==='string'&&p.reason.length>=3&&p.reason.length<=200;
+ return p&&typeof p.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.id)&&typeof p.login==='string'&&/^[a-z0-9_]{3,25}$/.test(p.login)&&Number.isSafeInteger(p.profile_id)&&p.profile_id>0&&Number.isInteger(p.xp)&&p.xp>=-100000&&p.xp<=100000&&Number.isInteger(p.isotopes)&&p.isotopes>=-10000&&p.isotopes<=10000&&(p.xp!==0||p.isotopes!==0)&&typeof p.reason==='string'&&p.reason.length>=3&&p.reason.length<=200;
 }
 function readPending(){
  try{const raw=localStorage.getItem(STORE);pending=raw?JSON.parse(raw):null;if(pending&&!validPending(pending))throw Error('invalid pending');storageError=false}
@@ -19,13 +20,19 @@ function readPending(){
 }
 function controls(){
  const locked=!authenticated||busy||!!pending||storageError;
- $('submit').disabled=locked||!selected||economy?.can_grant!==true;
+ const dx=Number($('xp').value),dk=Number($('kr').value),debit=dx<0||dk<0;
+ const valid=!!selected&&Number.isSafeInteger(dx)&&Number.isSafeInteger(dk)&&Math.abs(dx)<=100000&&Math.abs(dk)<=10000&&(dx!==0||dk!==0)&&selected.xp+dx>=0&&selected.isotopes+dk>=0&&selected.xp+dx<=2147483647&&selected.isotopes+dk<=2147483647;
+ $('submit').disabled=locked||!valid||economy?.can_grant!==true||(debit&&economy?.can_debit!==true);
+ $('debit-mode').disabled=locked||economy?.can_debit!==true;
+ $('credit-mode').disabled=locked;
+ $('balance-preview').textContent=!selected?'Выберите зрителя.':!Number.isSafeInteger(dx)||!Number.isSafeInteger(dk)?'Введите целые числа.':selected.xp+dx<0||selected.isotopes+dk<0?'Недостаточно ресурсов для списания.':debit&&economy?.can_debit!==true?'Списание недоступно: проверьте SQL и активацию.':'После операции: '+fmt(selected.xp+dx)+' XP / '+fmt(selected.isotopes+dk)+' Kr-36.';
+
  $('reward-target').textContent=selected?'Получатель: @'+selected.login+' · '+fmt(selected.xp)+' XP · '+fmt(selected.isotopes)+' Kr-36':'Получатель не выбран. Введите ник и нажмите «Найти зрителя».';
  $('reward-availability').textContent=!economy?'Проверяем состояние экономики…':!economy.can_grant?'Ручные начисления отключены на сервере. Поиск зрителя доступен.':pending?'Завершите предыдущую операцию.':storageError?'Локальная квитанция недоступна. Проверьте журнал.':'Ручные начисления доступны. Выберите получателя.';
 
  for(const id of ['xp','kr','reason'])$(id).disabled=locked;
  $('pending').hidden=!pending;
- $('pending-info').textContent=pending?'Операция ожидает подтверждения: @'+pending.login+' · +'+fmt(pending.xp)+' XP · +'+fmt(pending.isotopes)+' Kr-36 · ID '+pending.id+'. Повтор использует тот же ID.':'';
+ $('pending-info').textContent=pending?'Операция ожидает подтверждения: @'+pending.login+' · '+signed(pending.xp)+' XP · '+signed(pending.isotopes)+' Kr-36 · ID '+pending.id+'. Повтор использует тот же ID.':'';
  $('retry').disabled=!authenticated||busy||!pending;
 }
 function loginUI(){authenticated=false;selected=null;economy=null;lookupSeq++;$('panel').hidden=true;$('login').hidden=false;controls()}
@@ -66,7 +73,7 @@ async function loadV4History(){
  if(!data.items.length){host.textContent='Начислений V4 пока нет.';return}
  for(const item of data.items){
   const row=document.createElement('article');row.className='entry';
-  const strong=document.createElement('strong');strong.textContent='@'+item.login+' · +'+fmt(item.xp_delta)+' XP · +'+fmt(item.isotopes_delta)+' Kr-36';
+  const strong=document.createElement('strong');strong.textContent='@'+item.login+' · '+signed(item.xp_delta)+' XP · '+signed(item.isotopes_delta)+' Kr-36';
   const p=document.createElement('p');p.textContent=item.reason+' · '+new Date(item.created_at*1000).toLocaleString('ru-RU')+' · Баланс после: '+fmt(item.xp_after)+' XP / '+fmt(item.isotopes_after)+' Kr-36';
   const detail=document.createElement('p');detail.textContent=item.event_id;
   row.append(strong,p,detail);host.append(row);
@@ -77,7 +84,7 @@ async function refresh(){
  const failure=results.find(r=>r.status==='rejected');if(failure)status('Часть данных недоступна: '+failure.reason.message);
 }
 async function initialize(){
- try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();await refresh();await loadIdentities()}
+ try{const me=await api('/api/me');authenticated=true;$('owner').textContent='@'+me.login;$('login').hidden=true;$('panel').hidden=false;readPending();controls();await refresh();await Promise.allSettled([loadIdentities(),loadViewers(0)])}
  catch(e){loginUI();status(e.message==='Требуется вход'?'':e.message)}
 }
 async function sendPending(){
@@ -91,10 +98,10 @@ async function sendPending(){
   const stored=localStorage.getItem(STORE);
   if(stored&&JSON.parse(stored).id===b.id)localStorage.removeItem(STORE);
   readPending();$('reward').reset();
-  status((r.replay?'Операция уже выполнена; повторного начисления нет.':'Награда начислена.')+' Баланс после: '+fmt(q.xp_after)+' XP / '+fmt(q.isotopes_after)+' Kr-36.');
+  status((r.replay?'Операция уже выполнена; повторного начисления нет.':'Изменение баланса выполнено.')+' Баланс после: '+fmt(q.xp_after)+' XP / '+fmt(q.isotopes_after)+' Kr-36.');
  }catch(e){status(confirmed?'Начисление подтверждено, но локальная квитанция не очищена. Повтор безопасен с тем же ID.':'Ответ не подтверждён: '+e.message+'. Не создавайте новую награду; используйте повтор той же операции.')}
  finally{busy=false;controls()}
- if(confirmed){await refresh();if(authenticated&&$('target').value.trim().toLowerCase()===b.login)await loadBalance(b.login)}
+ if(confirmed){await refresh();await loadViewers(viewerPage);if(authenticated&&$('target').value.trim().toLowerCase()===b.login)await loadBalance(b.login)}
 }
 $('lookup').addEventListener('submit',async e=>{e.preventDefault();await loadBalance($('target').value.trim().toLowerCase())});
 $('target').addEventListener('input',()=>{lookupSeq++;selected=null;$('profile').textContent='Подтвердите новый ник поиском.';controls()});
@@ -103,12 +110,13 @@ $('reward').addEventListener('submit',async e=>{
  readPending();controls();if(pending||storageError)return;
  const b={id:crypto.randomUUID(),login:selected.login,profile_id:selected.profile_id,xp:Number($('xp').value),isotopes:Number($('kr').value),reason:$('reason').value.trim()};
  if(!validPending(b)){status('Проверьте размер награды и причину.');return}
- if(!confirm('Начислить @'+b.login+' +'+fmt(b.xp)+' XP и +'+fmt(b.isotopes)+' Kr-36? Баланс изменится в D1.'))return;
+ if($('submit').disabled)return;
+ if(!confirm('Изменить баланс @'+b.login+': '+signed(b.xp)+' XP / '+signed(b.isotopes)+' Kr-36? После операции: '+fmt(selected.xp+b.xp)+' XP / '+fmt(selected.isotopes+b.isotopes)+' Kr-36.'))return;
  try{localStorage.setItem(STORE,JSON.stringify(b));pending=b}catch{storageError=true;controls();status('Не удалось сохранить ID операции. Начисление не отправлено.');return}
  await sendPending();
 });
 $('retry').addEventListener('click',async()=>{if(pending&&confirm('Повторить запрос с прежним ID? Новая награда не создаётся.'))await sendPending()});
-$('logout').addEventListener('click',async()=>{if(busy)return;try{await api('/auth/logout','POST',{});loginUI();status('Выход выполнен.')}catch(e){status(e.message)}});
+$('logout').addEventListener('click',async()=>{if(busy||bulkBusy||identityBusy)return;try{await api('/auth/logout','POST',{});loginUI();status('Выход выполнен.')}catch(e){status(e.message)}});
 $('refresh').addEventListener('click',()=>loadHistory().catch(e=>status(e.message)));
 $('refresh-v4').addEventListener('click',()=>loadV4History().catch(e=>status(e.message)));
 $('refresh-economy').addEventListener('click',()=>loadEconomy().catch(e=>status(e.message)));
@@ -131,7 +139,7 @@ async function loadIdentities(){
    const button=document.createElement('button');button.type='button';button.textContent='Проверить Twitch';
    let candidate=null;
    button.addEventListener('click',async()=>{
-    if(identityBusy||seq!==identitySeq||!authenticated)return;
+    if(identityBusy||bulkBusy||seq!==identitySeq||!authenticated)return;
     if(candidate&&!confirm('Подтвердить, что @'+item.login+' — именно прежний зритель? Twitch ID: '+candidate.twitch_id+'. Если не уверены, нажмите Отмена.'))return;
     identityBusy=true;button.disabled=true;
     try{
@@ -155,5 +163,83 @@ async function loadIdentities(){
  }catch(e){if(seq===identitySeq)summary.textContent='Ошибка: '+e.message}
 }
 $('identity-refresh').addEventListener('click',()=>{if(!identityBusy)loadIdentities()});
+
+
+for(const id of ['xp','kr'])$(id).addEventListener('input',controls);
+$('credit-mode').addEventListener('click',()=>{for(const id of ['xp','kr'])$(id).value=Math.abs(Number($(id).value)||0);controls()});
+$('debit-mode').addEventListener('click',()=>{for(const id of ['xp','kr'])$(id).value=-Math.abs(Number($(id).value)||0);controls();$('xp').focus()});
+let viewerPage=0,viewerSeq=0;
+async function loadViewers(page=0){
+ const seq=++viewerSeq,q=$('viewers-query').value;
+ const host=$('viewers-list');$('viewers-summary').textContent='Загрузка…';
+ $('viewers-prev').disabled=true;$('viewers-next').disabled=true;
+ try{
+  const data=await api('/api/v4/viewers?page='+page+'&q='+encodeURIComponent(q));
+  if(seq!==viewerSeq||!authenticated)return;
+  viewerPage=page;host.replaceChildren();
+  $('viewers-summary').textContent='Страница '+(page+1)+' · найдено на странице: '+data.items.length;
+  for(const item of data.items){
+   const row=document.createElement('article');row.className='entry viewer';
+   const col=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('p');
+   name.textContent='@'+item.login;detail.textContent=fmt(item.xp)+' XP · '+fmt(item.isotopes)+' Kr-36 · '+({twitch:'Привязан',legacy_login:'Ожидает подтверждения',guest:'Гость / архив',invalid:'Архив'}[item.identity_kind]||item.identity_kind);
+   col.append(name,detail);row.append(col);
+   if(['twitch','legacy_login'].includes(item.identity_kind)){
+    const btn=document.createElement('button');btn.type='button';btn.textContent='Управлять';
+    btn.addEventListener('click',async()=>{if(busy)return;$('target').value=item.login;await loadBalance(item.login);$('rewards-panel').scrollIntoView();$('target').focus({preventScroll:true})});row.append(btn);
+   }
+   host.append(row);
+  }
+  $('viewers-prev').disabled=page===0;$('viewers-next').disabled=!data.has_more;
+ }catch(e){if(seq===viewerSeq)$('viewers-summary').textContent=e.message}
+}
+$('viewers-refresh').addEventListener('click',()=>loadViewers(viewerPage));
+$('viewers-query').addEventListener('input',()=>loadViewers(0));
+$('viewers-prev').addEventListener('click',()=>loadViewers(Math.max(0,viewerPage-1)));
+$('viewers-next').addEventListener('click',()=>loadViewers(viewerPage+1));
+let bulkBusy=false,bulkCandidates=[];
+const serviceLogins=new Set(['wizebot','nightbot','streamelements','streamlabs','moobot','fossabot']);
+function bulkControls(){ $('bulk-check').disabled=bulkBusy||!authenticated;$('bulk-link').disabled=bulkBusy||!authenticated||!bulkCandidates.some(c=>c.box.checked); }
+$('bulk-check').addEventListener('click',async()=>{
+ if(!authenticated||bulkBusy||identityBusy)return;
+ bulkBusy=true;bulkCandidates=[];bulkControls();const host=$('bulk-list');host.replaceChildren();
+ let checked=0,skipped=0;
+ try{
+  const data=await api('/api/v4/identities');
+  if(data.mode!=='maintenance')throw Error('Привязка доступна только в maintenance');
+  for(const item of data.items){
+   if(!authenticated)break;
+   $('bulk-status').textContent='Проверено '+checked+' из '+data.items.length;
+   const row=document.createElement('article');row.className='entry';const text=document.createElement('p');text.textContent='@'+item.login;row.append(text);host.append(row);
+   try{
+    if(serviceLogins.has(item.login))throw Error('Служебный бот — пропущен');
+    const r=await api('/api/v4/identity/preview','POST',{profile_id:item.profile_id,login:item.login});
+    if(!r.ok||r.profile_id!==item.profile_id||r.candidate?.login!==item.login||!r.candidate.twitch_id)throw Error('Проверка не подтверждена');
+    const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=true;
+    label.append(box,document.createTextNode(' @'+item.login+' · ID '+r.candidate.twitch_id+' · '+fmt(item.xp)+' XP'));
+    row.append(label);bulkCandidates.push({item,candidate:r.candidate,box,text});box.addEventListener('change',bulkControls);
+   }catch(e){skipped++;text.textContent+=' · '+e.message}
+   checked++;
+  }
+  $('bulk-status').textContent='Найдено '+bulkCandidates.length+' совпадений; пропущено '+skipped+'. Проверьте владельцев старых профилей и снимите отметки у сомнительных.';
+ }catch(e){$('bulk-status').textContent=e.message}
+ finally{bulkBusy=false;bulkControls()}
+});
+$('bulk-link').addEventListener('click',async()=>{
+ if(!authenticated||bulkBusy||identityBusy)return;
+ const chosen=bulkCandidates.filter(c=>c.box.checked);
+ if(!chosen.length||!confirm('Привязать '+chosen.length+' аккаунтов? Вы подтверждаете, что это прежние владельцы профилей. Twitch проверяет текущий ник, а не историю.'))return;
+ bulkBusy=true;bulkControls();let ok=0,failed=0;
+ for(const c of chosen){
+  if(!authenticated)break;
+  c.box.disabled=true;
+  try{
+   const r=await api('/api/v4/identity/link','POST',{profile_id:c.item.profile_id,login:c.item.login,twitch_id:c.candidate.twitch_id,confirmed:true});
+   if(!r.ok||r.profile_id!==c.item.profile_id)throw Error('Привязка не подтверждена');
+   c.text.textContent='@'+c.item.login+' · привязан';c.box.checked=false;ok++;
+  }catch(e){c.text.textContent='@'+c.item.login+' · '+e.message;c.box.disabled=false;c.box.checked=false;failed++}
+  $('bulk-status').textContent='Привязано '+ok+' · ошибок '+failed+' · обработано '+(ok+failed)+' / '+chosen.length;
+ }
+ bulkBusy=false;bulkControls();await Promise.allSettled([loadIdentities(),loadViewers(viewerPage)]);
+});
 
 controls();initialize();
