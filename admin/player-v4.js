@@ -1,3 +1,4 @@
+import { getMarket, buyMarket, equipMarket } from './market-v5.js';
 import { playerCapsuleInfo, openPlayerCapsule } from './capsule-v4.js';
 import PAGE from './capsule.html';
 import STYLE from './capsule.css';
@@ -41,7 +42,7 @@ export async function playerV4(req,env,u,helpers){
   // Only short-lived identity stored. No Twitch access/refresh token persisted or returned.
   return redirect('/capsule',[cookie(STATE,'',0),cookie(SESSION,token,age)]);
  }
- if(!['/capsule/me','/capsule/open','/capsule/logout','/capsule/consent'].includes(p))return json({error:'Не найдено'},404);
+ if(!['/capsule/me','/capsule/open','/capsule/logout','/capsule/consent','/capsule/market','/capsule/buy','/capsule/equip'].includes(p))return json({error:'Не найдено'},404);
  if(m==='POST'&&req.headers.get('Origin')!==env.ADMIN_ORIGIN)return json({error:'Запрос отклонён'},403);
  const token=cookies(req)[SESSION];
  if(!TOKEN.test(token||''))return json({error:'Требуется вход'},401);
@@ -52,6 +53,9 @@ export async function playerV4(req,env,u,helpers){
   await db.prepare('DELETE FROM kr36_v4_player_sessions WHERE token_hash=?').bind(key).run();
   return response(JSON.stringify({ok:true}),'application/json; charset=utf-8',200,{'Set-Cookie':cookie(SESSION,'',0)});
  }
+ if(m==='GET'&&p==='/capsule/market')return json(await getMarket(db,identity));
+ if(m==='POST'&&p==='/capsule/buy')return buyMarket(db,identity,await readBody(req),json);
+ if(m==='POST'&&p==='/capsule/equip')return equipMarket(db,identity,await readBody(req),json);
  if(m==='GET'&&p==='/capsule/me'){
   const c=await db.prepare("SELECT c.version FROM kr36_v5_risk_consent c JOIN kr36_v4_profiles p ON p.profile_id=c.profile_id WHERE p.identity_kind='twitch' AND p.twitch_id=? AND p.twitch_login=? AND c.version=5").bind(identity.twitch_id,identity.login).first();
   return json({login:identity.login,back,experiment_consent:!!c,...await playerCapsuleInfo(db,identity)});
