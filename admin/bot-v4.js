@@ -1,3 +1,4 @@
+import { registerV4 } from './register-v4.js';
 // Authenticated Streamer.bot bridge. No public game writes and no automatic identity claims.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOGIN=/^[a-z0-9_]{3,25}$/;
@@ -52,6 +53,7 @@ export async function botV4(req,env,u,{json,readBody}){
   if(!s)return send({error:'schema_unavailable'},503);
   return send({ok:true,authenticated:true,mode:s.mode,experiment_triggers:s.experiment_triggers,experiments_ready:ready(s),can_experiment:enabled(s)});
  }
+ if(u.pathname==='/bot/v4/register'&&req.method==='POST')return registerV4(db,env,await readBody(req),send);
  if(u.pathname!=='/bot/v4/experiment'||req.method!=='POST')return send({error:'not_found'},404);
  const b=await readBody(req);
  if(!b||typeof b.event_id!=='string'||!UUID.test(b.event_id)||typeof b.twitch_id!=='string'||!TWITCH_ID.test(b.twitch_id)||typeof b.login!=='string'||!LOGIN.test(b.login)||!['experiment','catalyst'].includes(b.action))return send({error:'invalid_event'},400);
