@@ -50,6 +50,53 @@ async function previewV4(req,env,u){
  const achievements=(await env.DB.prepare('SELECT achievement_id FROM kr36_import_achievements WHERE snapshot_id=? AND source_key=? ORDER BY position').bind(id,login).all()).results||[];
  return json({version:'4-preview',mode:'read-only',source:'d1-import',identity:'legacy_login_unverified',...user,achievements:achievements.map(a=>a.achievement_id)});
 }
+// V4 working economy: separate from archived import and legacy reward queue.
+async function economyV4(req,env,u){
+ const db=env.DB,p=u.pathname,m=req.method;
+ const status=async()=>db.prepare(`SELECT mode,
+ (SELECT COUNT(*) FROM kr36_v4_profiles) profiles,
+ (SELECT COUNT(*) FROM kr36_v4_balances) balances,
+ (SELECT COALESCE(SUM(xp),0) FROM kr36_v4_balances) total_xp,
+ (SELECT COALESCE(SUM(isotopes),0) FROM kr36_v4_balances) total_kr36,
+ (SELECT COUNT(*) FROM kr36_v4_ledger WHERE kind='admin_reward') admin_rewards,
+ (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('kr36_v4_admin_credit_apply','kr36_v4_admin_credit_guard')) reward_triggers
+ FROM kr36_v4_state WHERE id=1`).first();
+ if(m==='GET'&&p==='/api/v4/economy'){
+  const row=await status();if(!row)return json({error:'Рабочая экономика не создана'},503);
+  return json({version:'4-economy',source:'d1',...row,rewards_ready:row.reward_triggers===2,can_grant:row.mode==='live'&&row.reward_triggers===2});
+ }
+ if(m==='GET'&&p==='/api/v4/balance'){
+  const login=u.searchParams.get('login');if(!loginPattern.test(login||''))return json({error:'Некорректный Twitch-ник'},400);
+  const rows=(await db.prepare(`SELECT p.profile_id,CASE WHEN p.identity_kind='twitch' THEN p.twitch_login ELSE p.source_key END login,p.identity_kind,b.xp,b.isotopes,b.revision
+  FROM kr36_v4_profiles p JOIN kr36_v4_balances b ON b.profile_id=p.profile_id
+  WHERE (p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?) LIMIT 2`).bind(login,login).all()).results||[];
+  if(rows.length!==1)return json({error:rows.length?'Неоднозначный профиль':'Досье не найдено'},rows.length?409:404);
+  return json({version:'4-economy',source:'d1',...rows[0]});
+ }
+ if(m==='POST'&&p==='/api/v4/grant'){
+  const b=await readBody(req);
+  if(!validReward(b)||!Number.isSafeInteger(b.profile_id)||b.profile_id<=0)return json({error:'Некорректная награда'},400);
+  const id='admin:'+b.id.toLowerCase(),reason=b.reason.trim();
+  const lookup=()=>db.prepare('SELECT event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason FROM kr36_v4_ledger WHERE event_id=?').bind(id).first();
+  const result=(r,replay)=>r&&r.kind==='admin_reward'&&r.profile_id===b.profile_id&&r.xp_delta===b.xp&&r.isotopes_delta===b.isotopes&&r.reason===reason?json({ok:true,replay,receipt:r},replay?200:201):json({error:'Конфликт идентификатора операции'},409);
+  const prior=await lookup();if(prior)return result(prior,true);
+  const state=await status();if(!state||state.mode!=='live'||state.reward_triggers!==2)return json({error:'Начисления отключены (maintenance)'},409);
+  const write=await db.prepare(`INSERT INTO kr36_v4_ledger(event_id,profile_id,kind,xp_delta,isotopes_delta,xp_after,isotopes_after,reason)
+   SELECT ?,p.profile_id,'admin_reward',?,?,bal.xp+?,bal.isotopes+?,?
+   FROM kr36_v4_profiles p JOIN kr36_v4_balances bal ON bal.profile_id=p.profile_id
+   WHERE p.profile_id=? AND p.identity_kind IN ('legacy_login','twitch')
+   AND NOT EXISTS (SELECT 1 FROM kr36_v4_ledger WHERE event_id=?)
+   AND EXISTS (SELECT 1 FROM kr36_v4_state WHERE id=1 AND mode='live')
+   AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_apply')
+   AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='kr36_v4_admin_credit_guard')
+   AND ((p.identity_kind='legacy_login' AND p.source_key=?) OR (p.identity_kind='twitch' AND p.twitch_login=?))
+   AND bal.xp+?<=2147483647 AND bal.isotopes+?<=2147483647
+   AND 1=(SELECT COUNT(*) FROM kr36_v4_profiles q WHERE (q.identity_kind='legacy_login' AND q.source_key=?) OR (q.identity_kind='twitch' AND q.twitch_login=?))`).bind(id,b.xp,b.isotopes,b.xp,b.isotopes,reason,b.profile_id,id,b.login,b.login,b.xp,b.isotopes,b.login,b.login).run();
+  const saved=await lookup();if(!saved)return json({error:'Начисление не выполнено: профиль, режим или лимит'},409);
+  return result(saved,write.meta.changes!==1);
+ }
+ return json({error:'Не найдено'},404);
+}
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname,m=req.method;
  if(m==='GET'&&p==='/')return response(HTML,'text/html; charset=utf-8');
@@ -82,6 +129,7 @@ async function handle(req,env){
  }
  const s=await session(req,env);
  if(!s)return json({error:'Требуется вход'},401);
+ if(['/api/v4/economy','/api/v4/balance','/api/v4/grant'].includes(p))return economyV4(req,env,u);
  if(p.startsWith('/api/v4/'))return previewV4(req,env,u);
  if(m==='POST'&&p==='/auth/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await hash(cookies(req)[SESSION])).run();return response(JSON.stringify({ok:true}),'application/json',200,{'Set-Cookie':cookie(SESSION,'',0)});}
  if(m==='GET'&&p==='/api/me')return json({login:s.owner_login});
