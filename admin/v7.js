@@ -141,6 +141,65 @@ async function publicStatus(db, t) {
     cooldowns: JSON.parse(x.cooldowns),
   };
 }
+// A bound session has only a public key in D1, never a usable bearer hash.
+// The existing expiry and verified Twitch identity are unchanged by binding.
+async function importViewerKey(value) {
+  check(typeof value === 'string' && /^[A-Za-z0-9+/]{87}=$/.test(value), 'AUTH', 401);
+  try {
+    const raw = Uint8Array.from(atob(value), (ch) => ch.charCodeAt(0));
+    check(raw[0] === 4 && btoa(String.fromCharCode(...raw)) === value, 'AUTH', 401);
+    return await crypto.subtle.importKey(
+      'raw',
+      raw,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    );
+  } catch {
+    check(false, 'AUTH', 401);
+  }
+}
+async function verifyViewerSignature(pub, sig, payload) {
+  check(typeof sig === 'string' && /^[A-Za-z0-9+/]{86}==$/.test(sig), 'AUTH', 401);
+  const key = await importViewerKey(pub);
+  const valid = await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    key,
+    Uint8Array.from(atob(sig), (ch) => ch.charCodeAt(0)),
+    new TextEncoder().encode(JSON.stringify(payload)),
+  );
+  check(valid, 'AUTH', 401);
+}
+async function viewerSession(db, req, u, b, t) {
+  const auth = req.headers.get('Authorization') || '';
+  let token, proof;
+  if (auth.startsWith('KR36 ')) {
+    check(req.headers.get('Origin') === site, 'ORIGIN', 403);
+    const parts = auth.slice(5).split('.');
+    check(parts.length === 4, 'AUTH', 401);
+    const [pub, stamp, nonce, sig] = parts;
+    check(/^\d{10}$/.test(stamp) && /^[a-f0-9-]{36}$/.test(nonce), 'AUTH', 401);
+    check(Math.abs(t - Number(stamp)) <= 120, 'CLOCK', 409);
+    await verifyViewerSignature(pub, sig, [site, u.href, req.method, stamp, nonce, b]);
+    token = 'device:' + pub;
+    proof = 'proof:' + nonce;
+  } else {
+    check(/^Bearer \S+$/.test(auth), 'AUTH', 401);
+    token = await hash(auth.slice(7));
+  }
+  const user = await one(
+    db,
+    'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?',
+    token,
+    t,
+  );
+  check(user, 'AUTH', 401);
+  if (proof) {
+    const result = await sql(db, 'INSERT OR IGNORE INTO v7_seen VALUES(?,?)', proof, t + 300).run();
+    check(result.meta.changes, 'REPLAY', 409);
+  }
+  return { user, token };
+}
 async function route(req, env, u, t, admin) {
   const db = env.DB,
     p = u.pathname,
@@ -271,19 +330,33 @@ async function route(req, env, u, t, admin) {
     if (!req.headers.get('Authorization')) return ranking(db, await config(db), u, t);
   }
   const a = admin && o === env.ADMIN_ORIGIN ? await admin() : null;
-  const token = await hash((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
-  const user = a
-    ? { uid: a.owner_id, login: a.owner_login }
-    : await one(
-        db,
-        'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?',
-        token,
-        t,
-      );
-  check(user, 'AUTH', 401);
+  const { user, token } = a
+    ? { user: { uid: a.owner_id, login: a.owner_login }, token: null }
+    : await viewerSession(db, req, u, b, t);
   const uid = user.uid;
   await limit(db, 'user:' + uid, t, 60, 60);
   if (p === '/v7/ranking' && m === 'GET') return ranking(db, await config(db), u, t, uid);
+  if (p === '/v7/device' && m === 'POST') {
+    check(
+      !a && o === site && req.headers.get('Authorization')?.startsWith('Bearer '),
+      'ORIGIN',
+      403,
+    );
+    await verifyViewerSignature(b.pub, b.signature, [
+      site,
+      'device',
+      req.headers.get('Authorization'),
+    ]);
+    const updated = await one(
+      db,
+      'UPDATE OR IGNORE v7_sessions SET token=? WHERE token=? AND expires>? RETURNING expires',
+      'device:' + b.pub,
+      token,
+      t,
+    );
+    check(updated, 'AUTH', 401);
+    return { ok: true };
+  }
   if (p === '/v7/logout' && m === 'POST') {
     await sql(db, 'DELETE FROM v7_sessions WHERE token=?', token).run();
     return { ok: true };

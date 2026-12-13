@@ -132,6 +132,49 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
     (await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='capsule'").first()).n,
     1,
   );
+  const viewerOrigin = 'https://ilya427855-max.github.io';
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  const encode = (bytes) => Buffer.from(bytes).toString('base64');
+  const pub = encode(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const sign = async (fields) =>
+    encode(
+      await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        pair.privateKey,
+        new TextEncoder().encode(JSON.stringify(fields)),
+      ),
+    );
+  await request('/v7/device', {
+    pub,
+    signature: await sign([viewerOrigin, 'device', 'Bearer ' + session]),
+  });
+  const stamp = String(Math.floor(Date.now() / 1000)),
+    nonce = crypto.randomUUID(),
+    url = base + '/v7/me';
+  const sig = await sign([viewerOrigin, url, 'GET', stamp, nonce, {}]);
+  const restore = () =>
+    mf.dispatchFetch(url, {
+      headers: {
+        Origin: viewerOrigin,
+        Authorization: 'KR36 ' + [pub, stamp, nonce, sig].join('.'),
+      },
+    });
+  const restored = await restore();
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).login, 'tester');
+  assert.equal((await restore()).status, 409);
+  assert.equal(
+    (
+      await mf.dispatchFetch(url, {
+        headers: { Origin: viewerOrigin, Authorization: 'Bearer ' + session },
+      })
+    ).status,
+    401,
+  );
+  console.log('Miniflare restored verified viewer, consumed bearer and rejected proof replay');
   assert.equal(await db.prepare('SELECT * FROM v7_drift').first(), null);
   console.log(
     'Miniflare worker + D1: double migration, private session, opt-in, 50 concurrent HTTP retries, 1 receipt, zero drift',

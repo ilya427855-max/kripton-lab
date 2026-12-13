@@ -179,13 +179,43 @@ try {
   await p.goto(site + '/kripton-lab/#cat');
   await p.reload();
   await p.waitForSelector('#companion h3');
-  await p.locator('#oauth').click();
   await p.waitForSelector('#oauth .face');
+  assert.equal(new URL(p.url()).hash, '#cat');
+  await p.waitForFunction(() =>
+    document.querySelector('#companion').textContent.includes('22 / 100'),
+  );
+  assert.equal(
+    await p.evaluate(() =>
+      JSON.stringify([localStorage, sessionStorage]).includes('local-session'),
+    ),
+    false,
+  );
+  assert.equal(
+    db.db.prepare("SELECT count(*) n FROM v7_sessions WHERE token LIKE 'device:%'").get().n,
+    1,
+  );
+  assert.equal(
+    db.db
+      .prepare('SELECT count(*) n FROM v7_sessions WHERE token=?')
+      .get(await hash('local-session')).n,
+    0,
+  );
+  console.log('F5 keeps the same account and progress without a second OAuth click');
   assert.equal(await p.locator('#tour[open]').count(), 0);
   await p.goto(site + '/kripton-lab/#settings7');
   await p.locator('#page button:has-text("Как это работает")').click();
   for (let i = 0; i < 3; i++) await p.locator('#tour .primary').click();
   await p.locator('#tour .primary').click();
+  await p.waitForSelector('#tour', { state: 'hidden' });
+  await p.reload();
+  await p.waitForSelector('#oauth .face');
+  await p.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await p.waitForSelector('#page button:has-text("Войти через Twitch")');
+  await p.reload();
+  await p.waitForSelector('#page button:has-text("Войти через Twitch")');
+  assert.equal(await p.locator('#oauth .face').count(), 0);
+  assert.equal(db.db.prepare('SELECT count(*) n FROM v7_sessions').get().n, 0);
+  console.log('logout invalidates the session after reload');
   await p.context().setOffline(true);
   await p.locator('#weather').click();
   assert.equal(await p.locator('#flakes').evaluate((x) => x.width), 0);

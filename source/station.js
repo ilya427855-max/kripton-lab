@@ -28,6 +28,7 @@ const errors = {
   BALANCE: 'Недостаточно средств',
   COOLDOWN: 'Лимит исчерпан или ещё идёт перезарядка',
   NO_SAMPLE: 'Чтобы получить образец, прояви активность в чате',
+  CLOCK: 'Проверь время на устройстве и обнови данные.',
   AUTH: 'Войди через Twitch повторно',
   OPT_IN: 'Личная пауза включена. Управление в справке.',
   STALE: 'Условия изменились. Обнови данные перед подтверждением.',
@@ -62,42 +63,173 @@ function reset(id, title) {
   if (title) el(a, 'h3', title);
   return a;
 }
-async function api(path, b) {
-  const r = await fetch(origin + '/v7/' + path, {
-    method: b ? 'POST' : 'GET',
+// Persist a non-exportable device key, not the OAuth response or a bearer token.
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('kr36-viewer') : null;
+function deviceStore(op, device) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('kr36-viewer', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('session');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('session', op === 'get' ? 'readonly' : 'readwrite');
+      const store = tx.objectStore('session');
+      const current = store.get('active');
+      current.onsuccess = () => {
+        if (op === 'set') store.put(device, 'active');
+        if (op === 'clear' && current.result?.pub === device?.pub) store.delete('active');
+      };
+      tx.oncomplete = () => resolve(current.result);
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  });
+}
+const base64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+let clockOffset = 0;
+async function authorization(url, method, body, session) {
+  if (typeof session === 'string') return 'Bearer ' + session;
+  const stamp = String(Math.floor((Date.now() + clockOffset) / 1000)),
+    nonce = crypto.randomUUID();
+  const payload = JSON.stringify([
+    location.origin,
+    new URL(url).href,
+    method,
+    stamp,
+    nonce,
+    body || {},
+  ]);
+  const sig = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    session.privateKey,
+    new TextEncoder().encode(payload),
+  );
+  return 'KR36 ' + [session.pub, stamp, nonce, base64(sig)].join('.');
+}
+async function bindSession(bearer) {
+  let device;
+  try {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'sign',
+      'verify',
+    ]);
+    device = {
+      pub: base64(await crypto.subtle.exportKey('raw', pair.publicKey)),
+      privateKey: pair.privateKey,
+    };
+    await deviceStore('set', device);
+  } catch {
+    return bearer;
+  }
+  try {
+    const proof = JSON.stringify([location.origin, 'device', 'Bearer ' + bearer]);
+    const signature = base64(
+      await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        device.privateKey,
+        new TextEncoder().encode(proof),
+      ),
+    );
+    await api('device', { pub: device.pub, signature }, bearer);
+    return device;
+  } catch (error) {
+    // A lost response can still mean the binding committed. Prove possession before falling back.
+    try {
+      await api('me', null, device);
+      return device;
+    } catch {
+      if (error.status && error.status < 500) {
+        await deviceStore('clear', device).catch(() => {});
+        return bearer;
+      }
+      return device;
+    }
+  }
+}
+async function api(path, b, session = token) {
+  const url = origin + '/v7/' + path,
+    method = b ? 'POST' : 'GET';
+  const publicRead = path === 'catalog' || path === 'status' || path.startsWith('viewer?');
+  const r = await fetch(url, {
+    method,
+    redirect: 'error',
+    credentials: 'omit',
     headers: {
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(session && !publicRead
+        ? { Authorization: await authorization(url, method, b, session) }
+        : {}),
       ...(b ? { 'Content-Type': 'application/json' } : {}),
     },
     body: b ? JSON.stringify(b) : undefined,
     signal: AbortSignal.timeout(10000),
   });
   const x = await r.json();
+  if (!r.ok && x.error === 'CLOCK' && !b && session && Math.abs(clockOffset) < 120000) {
+    const status = await api('status', null, null);
+    if (Number.isSafeInteger(status.time) && Math.abs(clockOffset) >= 120000)
+      return api(path, b, session);
+  }
   if (!r.ok)
     throw Object.assign(Error(errors[x.error] || 'Не удалось выполнить запрос. Попробуй позже.'), {
       status: r.status,
     });
+  if (path === 'status' && Number.isSafeInteger(x.time)) clockOffset = x.time * 1000 - Date.now();
   return x;
 }
 function login() {
+  if (restoring) return;
   popup = window.open(origin + '/auth/login?viewer=1', 'kr36OAuth', 'width=520,height=730');
   if (!popup) copyToast('Разреши всплывающее окно Twitch для входа.');
 }
-window.addEventListener('message', (e) => {
-  if (popup && e.origin === origin && e.source === popup && typeof e.data?.kr36 === 'string') {
-    token = e.data.kr36;
-    popup = null;
-    refresh();
+let restoring = true;
+function lockLogin(value) {
+  restoring = value;
+  $('oauth').disabled = $('cta').disabled = value;
+}
+window.addEventListener('message', async (e) => {
+  if (
+    !popup ||
+    e.origin !== origin ||
+    e.source !== popup ||
+    typeof e.data?.kr36 !== 'string' ||
+    !e.data.kr36
+  )
+    return;
+  popup = null;
+  lockLogin(true);
+  ++request;
+  try {
+    token = await bindSession(e.data.kr36);
+    await refresh(
+      typeof token === 'string'
+        ? 'Браузер не сохранил вход. После обновления потребуется войти снова.'
+        : '',
+    );
+    if (token && typeof token === 'object') changes?.postMessage('login');
+  } finally {
+    lockLogin(false);
   }
 });
 $('oauth').onclick = () => (token ? go('profile') : login());
 async function logout() {
-  if (!token) return login();
+  if (!token || busy || restoring) return;
+  const previous = token;
+  lockLogin(true);
   try {
-    await api('logout', {});
-  } finally {
+    try {
+      await api('logout', {});
+    } catch (error) {
+      if (error.status !== 401) throw error;
+    }
+    ++request;
     token = '';
+    me = messages = lastAction = null;
+    if (previous.pub) await deviceStore('clear', previous).catch(() => {});
+    changes?.postMessage('logout');
     location.reload();
+  } catch {
+    notice('Не удалось завершить сеанс. Проверь подключение и нажми «Выйти» ещё раз.');
+    lockLogin(false);
   }
 }
 $('refresh7').onclick = () => refresh();
@@ -1587,9 +1719,13 @@ async function refresh(msg = '') {
   } catch (error) {
     if (cycle !== request) return;
     connected = false;
-    if (error.status === 401) {
+    if (error.status === 401 && token) {
+      const previous = token;
       token = '';
-      me = null;
+      me = messages = lastAction = null;
+      if (previous.pub) await deviceStore('clear', previous).catch(() => {});
+      if (cycle === request) return refresh(errors.AUTH);
+      return;
     }
     notice(
       error.status === 401 ? errors.AUTH : 'Нет связи с лабораторией. Попробуй обновить данные.',
@@ -1609,7 +1745,7 @@ async function refresh(msg = '') {
 addEventListener('hashchange', () => {
   $('detail').close();
   if (c) render();
-  else refresh();
+  else if (!restoring) refresh();
   $('main').focus({ preventScroll: true });
   scrollTo(0, 0);
 });
@@ -1622,4 +1758,20 @@ $('reactor-button').onclick = $('hint').onclick = () => {
   play('chime');
 };
 $('cta').onclick = () => go('lab');
-refresh();
+async function restore() {
+  lockLogin(true);
+  try {
+    const saved = await deviceStore('get').catch(() => null);
+    if (saved?.pub && saved.privateKey?.type === 'private' && !saved.privateKey.extractable) {
+      token = saved;
+    }
+    await refresh();
+  } finally {
+    lockLogin(false);
+  }
+}
+if (changes) changes.onmessage = () => location.reload();
+addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
+});
+restore();
