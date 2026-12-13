@@ -72,8 +72,35 @@ export function panel(parent, api) {
     add('summary', 'Реактор', rx);
     const area = add('div', '', rx);
     async function load() {
-      const { stats, policy, runs } = await call('reactor');
+      const { stats, policy, runs, active, resources, seasons, faults } = await call('reactor');
       area.replaceChildren();
+      add(
+        'p',
+        'Сегодня · ' +
+          resources.games +
+          ' попыток · ' +
+          resources.bytes +
+          ' байт итогов · на проверке ' +
+          resources.reviews,
+        area,
+      );
+      add('p', 'Активные сеансы · ' + active.length + (active.length === 100 ? '+' : ''), area);
+      for (const x of active)
+        add(
+          'p',
+          x.source +
+            ' · ' +
+            ['Штатный', 'Форсаж', 'Критический'][x.mode] +
+            ' · этап ' +
+            (x.seq + 1) +
+            ' · до ' +
+            new Date(x.expires).toLocaleTimeString(),
+          area,
+        );
+      if (faults.length)
+        add('p', 'Истекло за последние сутки · ' + faults.reduce((s, x) => s + x.n, 0), area);
+      if (seasons.length)
+        add('p', 'Закрытые сезоны · ' + seasons.map((x) => x.period).join(', '), area);
       add(
         'p',
         stats

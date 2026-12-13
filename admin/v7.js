@@ -1,7 +1,15 @@
 import { extensionUser, panelOrigin } from './extension.js';
 import { reactor, settleCore } from './reactor.js';
 import { helixLogin } from './twitch.js';
-import { expand, rankNames, reactorBadges, names, goals } from './atelier.js';
+import {
+  expand,
+  rankNames,
+  reactorBadges,
+  badgeTitles,
+  goals,
+  distinctions,
+  earnedTitles,
+} from './atelier.js';
 import { care } from './care.js';
 import { ranking, viewer, inbox } from './portal.js';
 import { check, level, levels, ranks, specialties, badges, release } from './catalog.js';
@@ -335,7 +343,10 @@ async function route(req, env, u, t, admin) {
         ),
       ],
       specialties,
-      badges: [...badges, ...reactorBadges].map((b) => ({ ...b, title: names[b.name] || b.name })),
+      badges: [...badges, ...reactorBadges].map((b, i) => ({
+        ...b,
+        title: badgeTitles[i] || b.name,
+      })),
       ...expand(c),
       shopOnline: enabled && c.flags.overlay && !c.overlay.pause,
       enabled,
@@ -418,7 +429,7 @@ async function route(req, env, u, t, admin) {
         json_extract(c.body,'$.timezone') AS timezone,json_extract(c.body,'$.season') AS season,
         NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
         (SELECT json_group_array(json_object('name',name,'at',at))
-          FROM v7_grant WHERE pid=w.pid) AS dates,
+          FROM (SELECT name,at FROM v7_grant WHERE pid=w.pid UNION ALL SELECT name,min(at) at FROM rx_prizes WHERE pid=w.pid GROUP BY name)) AS dates,
         (SELECT json_group_array(json_object('day',day,'season',season,'body',body))
           FROM (SELECT day,season,body FROM v7_archive WHERE pid=w.pid ORDER BY day DESC LIMIT 30)) AS recent
       FROM kr36_v4_profiles p JOIN kr36_players w ON w.pid=p.profile_id
@@ -444,6 +455,11 @@ async function route(req, env, u, t, admin) {
             level: level(w.life),
             ...daily(w, w, t),
             missions: goals(daily(w, w, t), w),
+            distinctions: distinctions(JSON.parse(w.data)),
+            extraTitles: earnedTitles(JSON.parse(w.data)),
+            medals: JSON.parse(w.dates)
+              .filter((x) => ['Легенда сектора №36', 'Общее ядро'].includes(x.name))
+              .map((x) => x.name),
           }
         : null,
       recent: w ? JSON.parse(w.recent) : [],

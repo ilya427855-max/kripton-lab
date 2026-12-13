@@ -422,6 +422,22 @@ export async function adminCore(db, actor, b, t) {
   if (!b.action)
     return {
       policy: before,
+      active: await rows(
+        db,
+        "SELECT mode,source,seq,expires FROM rx_sessions WHERE status='active' AND expires>? ORDER BY expires LIMIT 100",
+        t * 1000,
+      ),
+      resources: await one(
+        db,
+        "SELECT count(*) games,coalesce(sum(length(CAST(summary AS BLOB))),0) bytes,count(CASE WHEN status='review' THEN 1 END) reviews FROM rx_runs WHERE day=?",
+        calendar(t).day,
+      ),
+      seasons: await rows(db, 'SELECT period,at FROM rx_closed ORDER BY period DESC LIMIT 12'),
+      faults: await rows(
+        db,
+        "SELECT status,count(*) n FROM rx_sessions WHERE expires<? AND status NOT IN ('finished','cancelled') GROUP BY status",
+        t * 1000,
+      ),
       stats: await rows(
         db,
         'SELECT status,count(*) games,count(DISTINCT pid) players,sum(energy) energy FROM rx_runs GROUP BY status',

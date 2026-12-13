@@ -491,8 +491,6 @@ function art(a, id, name) {
   const img = el(a, 'img', undefined, 'emblem');
   img.alt = name;
   img.loading = 'lazy';
-  if (Number(id) >= 30) id = [0, 5, 3, 24, 6, 21, 15, 18, 22, 1][Number(id) - 30];
-  if (String(id).startsWith('badge-') && Number(String(id).slice(6)) >= 82) id = 7;
   img.src = new URL('./glyphs.svg#i' + id, import.meta.url).href;
   return img;
 }
@@ -975,7 +973,7 @@ async function publicCard(a) {
     }
     if (x.awards) {
       el(a, 'h3', 'Достижения · ' + x.awards.length);
-      for (const name of x.awards) p(a, name);
+      for (const name of x.awards) p(a, c.badges.find((b) => b.name === name)?.title || name);
     }
   } catch {
     loading.textContent = 'Профиль недоступен.';
@@ -1105,7 +1103,7 @@ function message(x) {
     case 'reactor':
       return ['Реактор · ' + v, 'reactor/history'];
     case 'badge':
-      return ['Достижение · ' + v, 'achievements'];
+      return ['Достижение · ' + (c.badges.find((b) => b.name === v)?.title || v), 'achievements'];
     case 'level':
       return ['Новый уровень · ' + v, 'profile'];
     case 'quest':
@@ -1250,10 +1248,10 @@ function select(a, name, values) {
 }
 function library(a, w, action, collection) {
   const owned = Object.values(w.inventory).filter((v) => v > 0),
-    legacy = [...new Set(w.legacy || [])];
+    legacy = [...new Set([...(w.legacy || []), ...w.grants, ...(w.medals || [])])];
   if (collection) {
     const details = el(a, 'details');
-    el(details, 'summary', 'Наборы · за каждый полный набор один аномальный образец');
+    el(details, 'summary', 'Наборы · за каждый полный набор титул и аномальный образец');
     for (const set of new Set(c.catalog.map((x) => x.set))) {
       const entries = c.catalog.map((x, i) => (x.set === set ? i : -1)).filter((i) => i >= 0);
       p(
@@ -1277,18 +1275,25 @@ function library(a, w, action, collection) {
   const title = collection ? 'Собрано ' : 'Получено ';
   const count = collection
     ? owned.length
-    : awards.filter((x) => w.grants.includes(x.name) || legacy.includes(x.name)).length;
+    : c.badges.filter((x) => w.grants.includes(x.name) || legacy.includes(x.name)).length;
   el(
     a,
     'h3',
     title +
       count +
       ' из ' +
-      records.length +
+      (collection ? records.length : c.badges.length) +
       (collection
         ? ' · Экземпляров ' + owned.reduce((a, b) => a + b, 0) + ' · Материалы ' + w.materials
         : ''),
   );
+  if (!collection) {
+    p(
+      a,
+      Math.floor((100 * count) / c.badges.length) + '% · архив и особые награды считаются отдельно',
+    );
+    meter(a, count, c.badges.length);
+  }
   const values = { ...w, seasons: w.seasons.length, items: owned.length };
   const controls = el(a, 'div', undefined, 'filters'),
     search = el(controls, 'input');
@@ -1372,7 +1377,7 @@ function library(a, w, action, collection) {
         }
         if (n > 1) action(card, 'recycle', '1 копия → 1 материал', i);
       } else {
-        if (n)
+        if (n && !w.medals?.includes(x.name))
           btn(
             card,
             w.pins.includes(x.name) ? 'Открепить' : 'Закрепить',
@@ -1929,6 +1934,21 @@ function render() {
     extraWardrobe(q, w);
     const sp = select(q, 'Специальность', c.specialties);
     sp.value = w.settings.specialty;
+    const specialty = el(q, 'div');
+    sp.onchange = () => {
+      specialty.replaceChildren();
+      const x = w.distinctions?.[sp.selectedIndex];
+      if (!x) return;
+      p(specialty, x.goal + ' · ' + x.value + ' / ' + x.need);
+      meter(specialty, x.value, x.need);
+      p(
+        specialty,
+        (x.value >= x.need ? 'Открыт титул «' : 'Цель · титул «') +
+          x.name +
+          '». Выбор меняет оформление, прогресс сохраняется.',
+      );
+    };
+    sp.onchange();
     btn(q, 'Выбрать специальность', () => submit('specialty', sp.value));
     link(q, 'collection', 'Украшения коллекции →');
     if (w.ornament != null)
@@ -1942,6 +1962,7 @@ function render() {
         w.level >= 20 && 'Создатель Вселенной',
         w.level >= 20 && 'Верховный Архитектор Сингулярности',
         w.legacyTitle,
+        ...(w.extraTitles || []),
       ],
       badge: ['[Стажёр]', w.pets >= 15 && '[🐾]', w.level >= 10 && '[⚡]', w.legacyBadge],
     })) {

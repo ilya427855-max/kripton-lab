@@ -1,3 +1,4 @@
+import { earnedTitles } from './atelier.js';
 import { care, puzzle } from './care.js';
 import { expand, goals, reactorBadges } from './atelier.js';
 import {
@@ -395,6 +396,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       flag('sample');
       check(day.sample < (day.windows || 0), 'NO_SAMPLE', 409);
       day.sample++;
+      d.samples = (d.samples || 0) + 1;
       d.parts[2]++;
       payout += care.xp;
       award(1, 5);
@@ -478,6 +480,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       d.ornament = arg.value;
     } else if (kind === 'wear') {
       const titles = [
+        ...earnedTitles(d),
         'Стажёр',
         'Лаборант',
         d.days >= 10 && 'Следопыт бункера',
@@ -749,6 +752,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         );
     }
     if (level(life) > level(w.life)) notify('level', level(life));
+    if (run)
+      extra.push(s('UPDATE rx_runs SET summary=? WHERE id=?', JSON.stringify(run), arg.session));
     if (w.inherited) extra.push(s('UPDATE kr36_portal SET inherited=0 WHERE pid=?', pid));
     const r = {
       ...(run ? { run } : {}),
