@@ -92,3 +92,45 @@ test('Owner can document a confirmed uncertain delivery exactly once, with no wa
   );
   assert.equal((await one(DB, 'SELECT rev FROM v7_wallet')).rev, 0);
 });
+
+test('Public snapshot honors TTL, excludes private heartbeat data, updates completed events', async () => {
+  const { api, site } = await import('../admin/v7.js');
+  const DB = fixture(),
+    ADMIN_ORIGIN = 'https://lab.test',
+    t = 1797010000;
+  const read = async (now = t) => {
+    const u = new URL('/v7/status', ADMIN_ORIGIN);
+    const res = await api(
+      new Request(u, { headers: { Origin: site } }),
+      { DB, ADMIN_ORIGIN },
+      u,
+      now,
+    );
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert(!body.includes('test-private'));
+    return JSON.parse(body);
+  };
+  assert.equal((await read()).twitch.live, null);
+  await beat(DB, 'bot', t, 'test-private');
+  await beat(DB, 'obs', t, 'test-private');
+  await beat(DB, 'twitch', t, JSON.stringify({ verified: true, live: false }));
+  DB.db
+    .prepare(
+      "INSERT INTO v7_events(id,kind,state,start,until,goal,v) VALUES('ev',0,'active',?,?,20,2)",
+    )
+    .run(t - 10, t + 20);
+  DB.db
+    .prepare("INSERT INTO v7_outbox(id,kind,status,at) VALUES('test-private','pet','delivered',?)")
+    .run(t);
+  const first = await read();
+  assert.equal(first.effectsAvailable, true);
+  assert.equal(first.twitch.live, false);
+  assert.deepEqual(first.cooldowns, [{ kind: 'pet', at: t }]);
+  assert.equal(first.completed.length, 0);
+  const end = await read(t + 45);
+  assert.equal(end.effectsAvailable, false);
+  assert.equal(end.completed.length, 1);
+  assert.equal(end.completed[0].name, end.event.name);
+  assert.deepEqual((await read(t + 420)).twitch, { verified: false, live: null });
+});

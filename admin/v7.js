@@ -10,7 +10,6 @@ import {
   hash,
   wallet,
   currentEvent,
-  health,
   reconcile,
 } from './economy.js';
 import { chat, relay, service, limit, top, settle } from './stream.js';
@@ -94,9 +93,38 @@ async function body(req, max) {
   check(data && typeof data === 'object' && !Array.isArray(data));
   return data;
 }
-async function availability(db, t) {
-  const h = await health(db, t);
-  return { effectsAvailable: !!(h.bot && h.obs && h.queue < 12) };
+
+async function publicStatus(db, t) {
+  // Public projection only. The queued effects and Twitch state use the same freshness
+  // windows as health() and channel(). Never expose heartbeat details for other keys.
+  const snapshot = () =>
+    one(
+      db,
+      `
+    SELECT (SELECT detail FROM v7_heartbeat WHERE name='twitch' AND at>?) AS twitch,
+      (SELECT count(*) FROM v7_heartbeat WHERE name IN ('bot','obs') AND at>?) AS active,
+      (SELECT count(*) FROM v7_outbox WHERE status IN ('queued','leased','started')) AS pending,
+      (SELECT state FROM v7_events ORDER BY rowid DESC LIMIT 1) AS lastState,
+      (SELECT json_group_array(json_object('kind',kind,'score',score,'goal',goal,'until',until,'name',name))
+        FROM (SELECT e.kind,e.score,e.goal,e.until,json_extract(c.body,'$.events['||e.kind||'].name') name
+          FROM v7_events e JOIN v7_config c ON e.v=c.v WHERE e.state='completed' ORDER BY e.rowid DESC LIMIT 10)) AS completed,
+      (SELECT json_group_array(json_object('kind',kind,'at',at))
+        FROM (SELECT kind,max(at) at FROM v7_outbox GROUP BY kind)) AS cooldowns
+  `,
+      t - 420,
+      t - 45,
+    );
+  let x = await snapshot();
+  const event = x.lastState ? await currentEvent(db, t) : null;
+  if (event?.state === 'completed' && x.lastState !== 'completed') x = await snapshot();
+  return {
+    twitch: x.twitch ? JSON.parse(x.twitch) : { verified: false, live: null },
+    effectsAvailable: x.active === 2 && x.pending < 12,
+    event,
+    completed: JSON.parse(x.completed),
+    time: t,
+    cooldowns: JSON.parse(x.cooldowns),
+  };
 }
 async function route(req, env, u, t, admin) {
   const db = env.DB,
@@ -202,18 +230,7 @@ async function route(req, env, u, t, admin) {
       ),
     };
   }
-  if (m === 'GET' && p === '/v7/status')
-    return {
-      twitch: await channel(db, t),
-      ...(await availability(db, t)),
-      event: await currentEvent(db, t),
-      completed: await rows(
-        db,
-        "SELECT e.kind,e.score,e.goal,e.until,json_extract(c.body,'$.events['||e.kind||'].name') name FROM v7_events e JOIN v7_config c ON e.v=c.v WHERE e.state='completed' ORDER BY e.rowid DESC LIMIT 10",
-      ),
-      time: t,
-      cooldowns: await rows(db, 'SELECT kind,max(at) at FROM v7_outbox GROUP BY kind'),
-    };
+  if (m === 'GET' && p === '/v7/status') return publicStatus(db, t);
   if (m === 'GET' && p === '/v7/top') return { items: await top(db, await config(db)) };
   if (p === '/v7/session' && m === 'POST' && o === env.ADMIN_ORIGIN) {
     const ticket = /(?:^|;\s*)__Host-kr36_ticket=([0-9a-f]{64})(?:;|$)/.exec(

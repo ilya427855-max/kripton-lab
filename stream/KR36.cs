@@ -97,8 +97,15 @@ public class CPHInline
             string id=Arg("msgId");
             if (id.Length==0) id=Arg("eventId");
             if (id.Length==0) id=Arg("messageId");
+
+            bool alert=Regex.IsMatch(type,"^(raid|gift|sub|redeem|follow|bits)$");
+            // Follow and raid do not guarantee a Twitch chat ID. Never use this fallback for spending.
+            if(alert && id.Length==0) {
+                string run=Arg("runningActionId");
+                if (Regex.IsMatch(run,"^[A-Za-z0-9_-]{8,80}$")) id="alert-"+run;
+            }
             if (!Regex.IsMatch(id, "^[A-Za-z0-9_-]{8,96}$")) return false;
-            if (Regex.IsMatch(type, "^(raid|gift|sub|redeem|follow|bits)$")) {
+            if (alert) {
                 Post(new JObject { {"type",type},{"event",id} });return true;
             }
             string uid=Arg("userId"), login=Arg("userName").ToLowerInvariant();
