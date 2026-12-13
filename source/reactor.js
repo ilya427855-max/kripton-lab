@@ -2,6 +2,7 @@ import {
   rules,
   span,
   blocks,
+  checkpoint,
   initial,
   sector,
   hit,
@@ -19,7 +20,7 @@ import {
 } from './core.js';
 const tau = Math.PI * 2;
 function draw(ctx, g, s, ms, skin, fx, pulse) {
-  const { ray, target, width, reverse } = sector(s, g, ms),
+  const { ray, target, width, reverse, double, preview, ready } = sector(s, g, ms),
     p = phase(s.combo),
     t = ms / 1000;
   const color = colors[g.mode],
@@ -96,11 +97,23 @@ function draw(ctx, g, s, ms, skin, fx, pulse) {
   arc(134, 0, 1, '#4c7896', 1);
   ctx.shadowBlur = 14 * fx;
   ctx.shadowColor = color;
+  if (double && s.pair === null) {
+    ctx.setLineDash([4, 4]);
+    arc(116, preview - width, preview + width, '#ffdc86', 5);
+    ctx.setLineDash([]);
+  }
+  if (s.series >= 3) arc(151, 0, 1, '#ffdc86', 2);
   arc(133, target - width, target + width, color, 21);
-  arc(133, target - width * 0.3, target + width * 0.3, '#e6f7f5', 21);
+  arc(
+    133,
+    target - width * (g.mod === 6 ? 0.18 : 0.32),
+    target + width * (g.mod === 6 ? 0.18 : 0.32),
+    '#e6f7f5',
+    21,
+  );
   for (const n of [-1, 1]) line(115, target + n * width, 151, '#fff', 2);
   ctx.shadowColor = '#fff';
-  line(74, ray, 154, '#e6f7f5', 4);
+  line(74, ray, 154, ready ? '#e6f7f5' : '#7587af', 4);
   line(105, ray, 151, '#fff', 2);
   ctx.shadowBlur = 0;
   arc(170, -0.25, -0.25 + s.heat / 100, s.heat >= 70 ? '#ff605b' : '#ffac42', 4);
@@ -155,7 +168,8 @@ const choice = (a, label, options, fn, i = 0) => {
   b.onchange = () => fn(b.selectedIndex);
   return b;
 };
-let rival,
+let lastHistory = 'ranked',
+  rival,
   mode = 0;
 export function mountCore(host, opt) {
   const root = node(host, 'section', '', 'rx'),
@@ -190,7 +204,8 @@ export function mountCore(host, opt) {
   };
   const visible = () => {
     cancelAnimationFrame(raf);
-    if (!hidden && !document.hidden && playing && !busy) raf = requestAnimationFrame(loop);
+    if (!hidden && !document.hidden && playing && !busy && !view.fire.disabled)
+      raf = requestAnimationFrame(loop);
   };
   const visibility = (e) => {
     root.classList.toggle('rx-paused', !e.detail);
@@ -246,6 +261,7 @@ export function mountCore(host, opt) {
     try {
       data = await call('state');
       if (disposed || visit !== revision) return;
+      if (data.rules !== rules || (signed && !data.linked)) throw Error();
       body.replaceChildren();
       if (tab === 'top') return leaderboard();
       if (tab === 'history') return history();
@@ -257,20 +273,40 @@ export function mountCore(host, opt) {
       if (disposed || visit !== revision) return;
       data = null;
       body.replaceChildren();
-      copy(body, 'Связь недоступна. Тренировка работает без записи результата.');
+      copy(
+        body,
+        signed
+          ? 'Не удалось подтвердить профиль. Восстанови связь для записи игры.'
+          : 'Связь недоступна. Тренировка работает без записи результата.',
+      );
       button(body, 'Повторить подключение', load);
-      if (tab !== 'daily') lobby();
+      if (!signed && tab !== 'daily') lobby();
     }
   }
   function lobby() {
-    if (data?.occupied)
-      copy(body, 'Зачёт уже идёт на другой площадке. Вернись туда, чтобы закончить попытку.');
-    if (data?.active && data.allowed) {
-      copy(body, 'Есть незавершённая попытка. Можно вернуться к последнему подтверждённому этапу.');
-      button(body, 'Продолжить', () => begin(true, data.active));
+    if (data?.active) {
+      const { id, seq, state } = data.active,
+        resumes = state.resumes;
+      copy(
+        body,
+        (state.practice ? 'Тренировка' : 'Зачёт') +
+          ' · ' +
+          (data.active.mod >= 0 ? 'Аномалия дня' : modes[data.active.mode]) +
+          ' · ' +
+          state.score +
+          ' очков · этап ' +
+          (seq + 1),
+      );
+      if (resumes < 3 && (data.allowed || state.practice)) {
+        copy(
+          body,
+          'Продолжи с последнего подтверждённого этапа. Другая вкладка потеряет управление.',
+        );
+        button(body, 'Продолжить', () => begin(!state.practice, { id, seq, resumes }), 'rx-fire');
+      } else copy(body, 'Продолжить эту попытку уже нельзя.');
       button(body, 'Завершить без зачёта', async () => {
         try {
-          await call('cancel', { id: data.active.id, seq: data.active.seq });
+          await call('cancel', { id, seq, resumes });
           load();
         } catch {
           copy(body, 'Открой исходную вкладку или дождись окончания попытки.');
@@ -345,20 +381,16 @@ export function mountCore(host, opt) {
     if (rival && rival.mode === mode && !daily)
       copy(body, 'Соперник · ' + rival.login + ' · ' + rival.score);
     const allowed =
-      data?.allowed &&
-      !data.occupied &&
-      signed &&
-      data.linked &&
-      data.rules === rules &&
-      data.modes & (1 << mode);
+      data?.allowed && signed && data.linked && data.rules === rules && data.modes & (1 << mode);
     if (allowed) button(body, 'Играть в зачёт', () => begin(true), 'rx-fire');
-    button(body, 'Тренировка', () => begin(false), allowed ? '' : 'rx-fire');
-    if (!signed && login && (!compact || data?.allowed))
+    if (!signed || (data.playable && data.modes & (1 << mode)))
+      button(body, 'Тренировка', () => begin(false), allowed ? '' : 'rx-fire');
+    if (!signed && login && (!compact || data))
       button(body, compact ? 'Связать Twitch ID' : 'Войти через Twitch', login);
     else if (!allowed) copy(body, 'Зачёт временно недоступен.');
     copy(
       body,
-      'Тренировка без наград. ' +
+      (signed ? 'Тренировка в личной истории, без наград. ' : 'Гостевая тренировка без записи. ') +
         (allowed && data.rewards
           ? 'За 5 попаданий +1 XP, до 5 XP и 30 мастерства в день. Kr-36 не выдаются.'
           : 'Без списаний XP и Kr-36.'),
@@ -367,31 +399,30 @@ export function mountCore(host, opt) {
     node(help, 'summary', 'Как играть и получать награды');
     copy(
       help,
-      'Нажми «Стабилизировать» или пробел на светлой дуге. Центр охлаждает ядро. Три идеальных попадания дают резонанс, шестое попадание в сложных режимах удваивается. После перегрева игра закончится. Один раз сработает аварийное охлаждение. Фазы меняются на 10, 20, 30, 50, 75 и 100 комбо.',
+      'Нажми «Стабилизировать» или пробел на светлой дуге. Центр охлаждает ядро. Три идеальных попадания дают резонанс, при двойном импульсе попади дважды подряд. Пунктир отмечает вторую цель. Следи за стрелкой и предупреждением о развороте. После перегрева игра закончится. Один раз сработает аварийное охлаждение. Фазы меняются на 10, 20, 30, 50, 75 и 100 комбо.',
     );
     copy(
       help,
-      'Попытка до четырёх минут. Зачёт от одной секунды и одного попадания. Один балл мастерства за три попадания, до шести за игру. В аномалии первые пять комбо за день дают ещё четыре балла. При отключении дождись подтверждения. Смена дня в полночь по Москве.',
+      'Попытка до четырёх минут. Зачёт от одной секунды и одного попадания. Один балл мастерства за три попадания, до шести за игру. В аномалии первые пять комбо за день дают ещё четыре балла. При обрыве связи вернись в течение двух минут. Доступно три восстановления. Смена дня в полночь по Москве.',
     );
     if (daily && compact) community();
   }
-  async function begin(real, resume) {
+  async function begin(real, resume, daily = tab === 'daily') {
     if (busy || disposed) return;
     busy = true;
     ranked = real;
     try {
-      const daily = tab === 'daily';
-      g =
-        resume ||
-        (real
-          ? await call('start', { mode, daily, rules, nonce: crypto.randomUUID() })
+      g = resume
+        ? await call('resume', resume)
+        : signed
+          ? await call('start', { mode, daily, rules, practice: !real, nonce: crypto.randomUUID() })
           : {
               mode,
               mod: daily ? data.mod : -1,
               seed: daily ? data.seed : Math.floor(Math.random() * 1e9),
               seq: 0,
               state: initial(),
-            });
+            };
       if (disposed) return;
       mode = g.mode;
       playing = true;
@@ -444,7 +475,7 @@ export function mountCore(host, opt) {
     visible();
   }
   function strike() {
-    if (!playing || busy || hidden || document.hidden) return;
+    if (!playing || busy || view.fire.disabled || hidden || document.hidden) return;
     const t = Math.floor(performance.now() - start);
     if (t >= span) return;
     const message = hit(s, g, t);
@@ -483,6 +514,7 @@ export function mountCore(host, opt) {
     view.fire.disabled = view.end.disabled = true;
     const payload = retry || {
       id: g.id,
+      resumes: g.state.resumes,
       seq: g.seq,
       mode: g.mode,
       rules,
@@ -491,9 +523,10 @@ export function mountCore(host, opt) {
       finish,
       events,
     };
-    if (ranked) view.info.textContent = 'Проверка этапа…';
+    if (g.id) view.info.textContent = 'Проверка этапа…';
     try {
-      const r = ranked
+      if (!g.id && !finish) checkpoint(s, g);
+      const r = g.id
         ? await call('frame', payload)
         : finish || g.seq >= blocks - 1
           ? {
@@ -502,7 +535,12 @@ export function mountCore(host, opt) {
               elapsed: g.seq * span + payload.elapsed,
               accuracy: accuracy(s),
             }
-          : { ...g, seq: g.seq + 1, seed: mix(data?.seed || g.seed, g.seq + 1), state: s };
+          : {
+              ...g,
+              seq: g.seq + 1,
+              seed: mix(g.mod >= 0 ? data.seed : g.seed, g.seq + 1),
+              state: s,
+            };
       if (disposed) return;
       if (r.state) {
         g = r;
@@ -510,6 +548,7 @@ export function mountCore(host, opt) {
         next();
         return;
       }
+      if (g.id && !r.saved) throw Error();
       stop();
       busy = false;
       result(r);
@@ -527,38 +566,49 @@ export function mountCore(host, opt) {
   function result(r) {
     navigation();
     body.replaceChildren();
-    opt.updated?.();
+    if (r.saved) lastHistory = r.status === 'practice' ? 'practice' : 'ranked';
+    if (r.saved && r.status === 'valid') opt.updated?.();
+    const improved =
+      r.saved && ['valid', 'practice'].includes(r.status) && r.score > (r.previous || 0);
+    const card = node(body, 'article', '', 'rx-card' + (improved && !reduce ? ' rx-pb' : ''));
+    node(card, 'small', g.mod >= 0 ? 'Аномалия дня' : modes[g.mode]);
     node(
-      body,
+      card,
       'h3',
-      r.status === 'valid' ? 'Зачёт' : r.status === 'review' ? 'На проверке' : 'Без зачёта',
+      improved
+        ? 'Новый личный рекорд!'
+        : r.status === 'valid'
+          ? 'Зачёт'
+          : r.status === 'review'
+            ? 'На проверке'
+            : r.status === 'practice'
+              ? 'Тренировка'
+              : 'Без зачёта',
     );
-    node(body, 'strong', r.score + ' очков · ' + phases[phase(r.max)], 'rx-result');
+    node(card, 'strong', r.score + ' очков', 'rx-result');
+    const stats = node(card, 'div', '', 'rx-stats');
+    for (const [k, v] of [
+      ['Личный рекорд', r.best ?? '—'],
+      [
+        'Место в топе',
+        r.place
+          ? (r.previousPlace && r.previousPlace !== r.place ? r.previousPlace + ' → ' : '') +
+            r.place
+          : '—',
+      ],
+      ['Макс. комбо', '×' + r.max],
+      ['Точность', r.accuracy + '%'],
+      ['Идеально', r.perfect],
+      ['Ошибки', r.misses],
+      ['Время', (r.elapsed / 1000).toFixed(1) + ' с'],
+      ['Фаза', phases[phase(r.max)]],
+    ]) {
+      const cell = node(stats, 'div');
+      node(cell, 'small', k);
+      node(cell, 'strong', String(v));
+    }
     copy(
-      body,
-      'Комбо ×' +
-        r.max +
-        ' · точность ' +
-        r.accuracy +
-        '% · попаданий ' +
-        r.hits +
-        ' · ошибок ' +
-        r.misses +
-        ' · ' +
-        (r.elapsed / 1000).toFixed(1) +
-        ' с',
-    );
-    if (r.previous != null)
-      copy(
-        body,
-        'Прежний рекорд · ' + r.previous + ' · ' + (r.score > r.previous ? 'улучшен' : 'сохранён'),
-      );
-    if (r.place)
-      copy(body, 'Место · ' + (r.previousPlace ? r.previousPlace + ' → ' : '') + r.place);
-    if (rival && !r.challenge && rival.mode === mode)
-      copy(body, rival.login + ' · ' + rival.score + ' · разница ' + (r.score - rival.score));
-    copy(
-      body,
+      card,
       '+' +
         (r.xp || 0) +
         ' XP · +' +
@@ -567,9 +617,29 @@ export function mountCore(host, opt) {
         (r.energy || 0) +
         ' энергии',
     );
-    for (const x of r.bonuses || []) if (['badge', 'reactor'].includes(x.type)) copy(body, x.value);
-    button(body, 'Сыграть ещё', () => begin(ranked), 'rx-fire');
+    if (rival && !r.challenge && rival.mode === mode)
+      copy(card, rival.login + ' · ' + rival.score + ' · разница ' + (r.score - rival.score));
+    for (const item of r.bonuses || [])
+      if (item.type === 'badge') copy(card, 'Достижение · ' + item.value);
+    if (r.status === 'unrated') copy(card, 'Для зачёта нужно одно попадание и одна секунда игры.');
+    node(
+      card,
+      'strong',
+      r.saved
+        ? 'Сохранено · ' +
+            {
+              valid: 'зачёт',
+              review: 'ожидает проверки',
+              practice: 'тренировка',
+              unrated: 'вне зачёта',
+              excluded: 'вне зачёта',
+            }[r.status]
+        : 'Гостевая игра · без записи',
+      'rx-ack',
+    );
+    button(body, 'Играть снова', () => begin(ranked, null, g.mod >= 0), 'rx-fire');
     button(body, 'Выбрать режим', load);
+    if (r.saved) button(body, 'История', () => go('history'));
   }
   function community() {
     const x = data.energy;
@@ -630,6 +700,11 @@ export function mountCore(host, opt) {
         );
         b.disabled = locked || (p.skin || 0) === i;
       });
+    if (compact && data.badges.length) {
+      const details = node(body, 'details');
+      node(details, 'summary', 'Достижения · ' + data.badges.length);
+      for (const badge of data.badges) copy(details, badge);
+    }
     if (compact) button(body, 'История', () => go('history'));
   }
   async function history() {
@@ -637,41 +712,100 @@ export function mountCore(host, opt) {
       button(body, 'Связать профиль', login);
       return;
     }
-    const current = visit;
-    try {
-      const { items } = await call('history');
-      if (disposed || current !== visit) return;
-      if (!items.length) copy(body, 'Подтверждённых попыток ещё нет.');
-      for (const x of items)
-        copy(
-          body,
-          when(x.at) +
-            ' · ' +
-            (x.challenge ? 'Аномалия дня' : modes[x.mode]) +
-            ' · ' +
-            x.score +
-            ' · ×' +
-            x.combo +
-            ' · ' +
-            { valid: 'зачёт', excluded: 'вне зачёта', review: 'проверка', practice: 'без награды' }[
-              x.status
-            ],
-        );
-    } catch {
-      copy(body, 'История недоступна');
-      button(body, 'Повторить', load);
+    const current = visit,
+      nav = node(body, 'div', '', 'rx-nav'),
+      list = node(body, 'div', '', 'rx-list');
+    let request = 0;
+    async function show(kind, page = 0) {
+      const id = ++request;
+      nav.replaceChildren();
+      list.replaceChildren();
+      for (const [key, label] of [
+        ['ranked', 'Зачёт'],
+        ['practice', 'Тренировки'],
+      ])
+        button(nav, label, () => show(key), key === kind ? 'chosen' : '');
+      try {
+        const { items, more } = await call('history?kind=' + kind + '&page=' + page);
+        if (disposed || current !== visit || id !== request) return;
+        if (!items.length) copy(list, 'Попыток пока нет.');
+        for (const x of items) {
+          const row = node(list, 'article');
+          node(
+            row,
+            'strong',
+            (x.challenge ? 'Аномалия дня' : modes[x.mode]) + ' · ' + x.score + ' очков',
+          );
+          copy(
+            row,
+            new Date(x.at * 1000).toLocaleString('ru-RU') +
+              ' · ' +
+              {
+                valid: 'зачёт',
+                excluded: 'вне зачёта',
+                unrated: 'вне зачёта',
+                review: 'проверка',
+                practice: 'тренировка',
+              }[x.status] +
+              (x.rules !== rules ? ' · архив' : ''),
+          );
+          copy(
+            row,
+            '×' +
+              x.combo +
+              ' · ' +
+              x.accuracy +
+              '% · ' +
+              (x.duration / 1000).toFixed(1) +
+              ' с · ' +
+              phases[x.phase ?? phase(x.combo)],
+          );
+          if (x.status === 'valid')
+            copy(row, '+' + (x.xp || 0) + ' XP · +' + (x.points || 0) + ' мастерства');
+          for (const item of x.bonuses) if (item.type === 'badge') copy(row, item.value);
+        }
+        if (page) button(list, 'Назад', () => show(kind, page - 1));
+        if (more) button(list, 'Далее', () => show(kind, page + 1));
+      } catch {
+        if (id === request) {
+          copy(list, 'История недоступна');
+          button(list, 'Повторить', () => show(kind, page));
+        }
+      }
     }
+    show(lastHistory);
   }
   function leaderboard() {
-    const periods = ['day', 'week', 'season', 'all', 'daily', 'overall', 'archive'];
+    const periods = ['day', 'week', 'season', 'all'];
     let page = 0,
       period = 'day',
       request = 0,
+      category = mode,
       season = data.season;
     const controls = node(body, 'div', '', 'rx-nav');
+    choice(
+      controls,
+      'Рейтинг',
+      [...modes, 'Аномалия дня', 'Общий сезон', 'Архив · правила 2', 'Реактор 1.0'],
+      (i) => {
+        category = i;
+        if (i < 3) mode = i;
+        if (i === 4) {
+          period = 'season';
+          time.selectedIndex = 2;
+        }
+        if (i === 3) {
+          period = 'day';
+          time.selectedIndex = 0;
+        }
+        page = 0;
+        show();
+      },
+      category,
+    );
     const difficulty = choice(
       controls,
-      'Режим',
+      'Архивный режим',
       modes,
       (i) => {
         mode = i;
@@ -680,16 +814,11 @@ export function mountCore(host, opt) {
       },
       mode,
     );
-    choice(
-      controls,
-      'Период',
-      ['Сегодня', 'Неделя', 'Сезон', 'Всё время', 'Аномалия дня', 'Общий сезон', 'Реактор 1.0'],
-      (i) => {
-        period = periods[i];
-        page = 0;
-        show();
-      },
-    );
+    const time = choice(controls, 'Период', ['Сегодня', 'Неделя', 'Сезон', 'Всё время'], (i) => {
+      period = periods[i];
+      page = 0;
+      show();
+    });
     const months = [...new Set([data.season, ...data.seasons])];
     const month = choice(controls, 'Сезон', months, (i) => {
       season = months[i];
@@ -727,16 +856,26 @@ export function mountCore(host, opt) {
     const list = node(body, 'div', '', 'rx-list');
     async function show() {
       const id = ++request;
-      difficulty.hidden = ['daily', 'overall', 'archive'].includes(period);
-      month.hidden = !['season', 'overall'].includes(period);
-      q.hidden = search.hidden = period === 'archive';
+      difficulty.hidden = category !== 5;
+      time.hidden = category >= 5;
+      month.hidden = time.hidden || period !== 'season';
+      q.hidden = search.hidden = category === 6;
+      const group = ['daily', 'overall', 'legacy', 'archive'][category - 3] || period;
       list.replaceChildren();
       const name = q.value.trim().replace(/^@/, '');
       if (!q.hidden && !/^[a-z0-9_]*$/i.test(name)) return copy(list, 'Используй ник Twitch.');
       copy(list, 'Загружаем результаты…');
       try {
         const r = await call(
-          'top?' + new URLSearchParams({ mode, period, page, q: q.hidden ? '' : name, season }),
+          'top?' +
+            new URLSearchParams({
+              mode,
+              period: group,
+              window: period,
+              page,
+              q: q.hidden ? '' : name,
+              season,
+            }),
         );
         if (id !== request || !list.isConnected) return;
         list.replaceChildren();
@@ -749,7 +888,7 @@ export function mountCore(host, opt) {
             );
           return;
         }
-        if (period === 'overall')
+        if (group === 'overall')
           copy(
             list,
             'Лучший результат каждого режима даёт до 10 000 очков. Половина шкалы — 6000, 4500 и 3000 очков соответственно.',
@@ -759,17 +898,17 @@ export function mountCore(host, opt) {
         if (!r.items.length) copy(list, 'Пока нет подходящих результатов.');
         for (const x of r.items) {
           const row = node(list, 'article');
-          if (x.avatar && !compact) {
+          if (x.avatar) {
             const img = node(row, 'img');
             img.src = x.avatar;
             img.alt = '';
             img.width = 32;
             img.height = 32;
-          }
+          } else node(row, 'span', x.login[0].toUpperCase(), 'rx-avatar');
           node(row, 'strong', x.place + '. ' + x.login + ' · ' + x.score);
           if (x.title) node(row, 'small', ' ' + x.title);
           if (x.at) copy(row, '×' + x.combo + ' · ' + x.accuracy + '% · ' + when(x.at));
-          if (!difficulty.hidden)
+          if (category < 3)
             button(row, 'Сравнить', () => {
               rival = { mode, login: x.login, score: x.score };
               go('game');
@@ -786,7 +925,7 @@ export function mountCore(host, opt) {
             show();
           });
       } catch {
-        if (id === request) {
+        if (id === request && list.isConnected) {
           list.replaceChildren();
           copy(list, 'Нет связи с рейтингом.');
           button(list, 'Повторить', show);

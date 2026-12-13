@@ -15,14 +15,6 @@ async function call(path, b) {
     redirect: 'error',
     signal: AbortSignal.timeout(7000),
   });
-  if (!r.ok && linked && path === 'state' && [401, 503].includes(r.status)) {
-    const guest = await fetch('https://kripton-lab-admin.ilya427855.workers.dev/v7/reactor/state', {
-      credentials: 'omit',
-      redirect: 'error',
-      signal: AbortSignal.timeout(6000),
-    });
-    if (guest.ok) return { ...(await guest.json()), allowed: false };
-  }
   if (!r.ok) throw Error('Offline');
   return r.json();
 }

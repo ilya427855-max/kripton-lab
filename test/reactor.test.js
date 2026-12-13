@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { api, site } from '../admin/v7.js';
 import { extensionUser, panelOrigin } from '../admin/extension.js';
-import { reactor, calendar, settleCore, board } from '../admin/reactor.js';
+import { reactor, calendar, settleCore, board, needsReview } from '../admin/reactor.js';
 import { rules, sector, hit, initial, phase, replay, span } from '../source/core.js';
 import { apply, reconcile, one } from '../admin/economy.js';
 import { control } from '../admin/control.js';
@@ -46,7 +46,7 @@ function frame(g, finish = true) {
       events.push(i);
     }
   }
-  return { id, seed, mode, seq, rules, elapsed: span, events, finish };
+  return { id, seed, mode, seq, resumes: g.state.resumes, rules, elapsed: span, events, finish };
 }
 test('Extension scoped origin, signed JWT, exp, role, channel, owner and anonymous', async () => {
   const { env } = setup();
@@ -175,7 +175,9 @@ test('periods, visibility, tie order, exclusion, archive, collective idempotence
   await settleCore(DB, t);
   assert.equal((await one(DB, 'SELECT count(*) n FROM rx_prizes')).n, 6);
   await apply(DB, '1', crypto.randomUUID(), 'privacy', false, t + 120);
-  assert.equal((await rank('day')).total, 5);
+  const hidden = await rank('day');
+  assert.equal(hidden.total, 6);
+  assert(hidden.items.some((x) => x.login === 'Скрытый игрок' && !x.avatar && !x.title));
   const id = (await one(DB, 'SELECT id FROM rx_runs LIMIT 1')).id;
   for (const [i, action] of ['excluded', 'valid'].entries())
     await control(env, '2', { op: 'reactor', action, id, reason: 'reviewed', rev: 1 + i }, t);
@@ -199,4 +201,102 @@ test('legacy opt-out, parts, cosmetics, pins, no last copy recycle, no score inj
   assert.equal((await one(DB, 'SELECT count(*) n FROM v7_drift')).n, 0);
   assert.equal(phase(200), 6);
   assert.equal(replay(initial(), { mode: 0, seq: 0, seed: 1 }, [1, 1], span), null);
+});
+test('server resume from the last checkpoint, stale tab fencing and isolated practice', async () => {
+  const { DB, call } = setup();
+  const g = await call('start', start(2));
+  const next = await call('frame', frame(g, false), span);
+  const t2 = span + 57000;
+  const active = (await call('state', null, t2, '1', 'twitch')).active;
+  assert.deepEqual(active, next);
+  const req = { id: next.id, seq: 1, resumes: 0 };
+  await assert.rejects(call('resume', req, t2, '2', 'twitch'));
+  const resumed = await call('resume', req, t2, '1', 'twitch');
+  assert.equal(resumed.state.score, next.state.score);
+  await assert.rejects(call('resume', req, t2));
+  await assert.rejects(call('frame', frame(next), t2 + span));
+  const receipt = await call('frame', frame(resumed), t2 + span, '1', 'twitch');
+  assert.equal(receipt.status, 'valid');
+  assert.equal(receipt.place, 1);
+  assert.equal((await call('top?mode=2&period=week')).best, receipt.score);
+  DB.db.exec('UPDATE rx_policy SET enabled=0,rewards=0');
+  await assert.rejects(call('start', start(), t2 + span));
+  const practice = await call('start', { ...start(1), practice: true }, t2 + span);
+  const before = await one(DB, 'SELECT * FROM v7_wallet WHERE pid=1');
+  const result = await call('frame', frame(practice), t2 + 2 * span);
+  assert.equal(result.status, 'practice');
+  assert(result.saved && result.best === result.score);
+  assert.deepEqual(await one(DB, 'SELECT * FROM v7_wallet WHERE pid=1'), before);
+  assert.equal((await call('top?mode=1')).total, 0);
+  assert.equal((await call('history?kind=practice')).items.length, 1);
+  assert.equal((await call('history?kind=ranked')).items.length, 1);
+  assert.equal((await call('history', null, t2, '2')).items.length, 0);
+  const row = await one(DB, "SELECT * FROM rx_runs WHERE status='practice'");
+  const summary = JSON.parse(row.summary);
+  assert.equal(summary.twitchId, '1');
+  assert.equal(summary.phase, phase(row.combo));
+  assert.equal(summary.xp + summary.points + row.energy, 0);
+  assert(!('twitchId' in result));
+  await assert.rejects(
+    control(
+      { DB, TWITCH_OWNER_ID: '2' },
+      '2',
+      { op: 'reactor', action: 'valid', id: row.id, rev: 1, reason: 'testing' },
+      t,
+    ),
+  );
+});
+test('all modes stay playable through combo 100, smooth beam, precision alone is not suspicious', async () => {
+  const { call } = setup();
+  for (let mode = 0; mode < 3; mode++) {
+    let g = await call('start', start(mode), mode * span * 20),
+      doubles = 0;
+    for (let j = 0; j < 20; j++) {
+      const s = { ...g.state },
+        events = [];
+      for (let i = 300; i < span; i += 13) {
+        const z = sector(s, g, i);
+        if (z.distance > z.width * 0.28 || span * j + i - s.last < 320) continue;
+        if (s.pair !== null) doubles++;
+        assert(hit(s, g, i));
+        events.push(i);
+        assert(Math.abs(z.ray - sector(s, g, i).ray) < 1e-8);
+      }
+      const finish = s.max > 105 || j === 19;
+      const r = await call(
+        'frame',
+        { id: g.id, seq: j, mode, rules, seed: g.seed, events, elapsed: span, finish, resumes: 0 },
+        (mode * 20 + j + 1) * span,
+      );
+      if (finish) {
+        assert(r.max > 100 && doubles > 0);
+        assert.equal(r.perfect, r.hits);
+        assert.equal(r.accuracy, 100);
+        assert.equal(r.status, 'valid');
+        assert.equal(r.score, s.score);
+        break;
+      }
+      const a = sector(s, g, span).ray,
+        b = sector(r.state, r, 0).ray;
+      assert(Math.abs(a - b - Math.round(a - b)) < 1e-8);
+      g = r;
+    }
+  }
+  assert(needsReview({ ...initial(), hits: 20, precise: 19, repeats: 18, elapsed: 24000 }));
+});
+test('rules archive and daily/overall windows keep accuracy, combo and separate scores', async () => {
+  const { DB, call } = setup();
+  for (let i = 0; i < 2; i++) {
+    const g = await call('start', start(0, i === 1), i * span);
+    const r = await call('frame', frame(g), (i + 1) * span);
+    assert.equal(r.status, 'valid');
+  }
+  for (const type of ['daily', 'overall'])
+    for (const window of ['day', 'week', 'season', 'all']) {
+      const row = (await call('top?period=' + type + '&window=' + window)).items[0];
+      assert(row.combo > 0 && row.accuracy === 100 && row.place === 1);
+    }
+  DB.db.exec("UPDATE rx_runs SET rules=2 WHERE challenge=''");
+  assert.equal((await call('top?period=legacy')).total, 1);
+  assert.equal((await call('top?period=all')).total, 0);
 });

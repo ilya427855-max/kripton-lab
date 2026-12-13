@@ -1,3 +1,6 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import { panelOrigin } from '../admin/extension.js';
+import { rules, sector, hit } from '../source/core.js';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { build } from 'esbuild';
 import { schema } from '../tools/schema.js';
@@ -12,12 +15,14 @@ const result = await build({
   loader: { '.css': 'text', '.html': 'text', '.txt': 'text' },
 });
 const base = 'https://lab.test';
+const secret = randomBytes(32);
 const mf = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
     script: result.outputFiles[0].text,
     d1Databases: ['DB'],
     bindings: {
+      TWITCH_EXTENSION_SECRET: secret.toString('base64'),
       ADMIN_ORIGIN: base,
       TWITCH_OWNER_ID: '9',
       V7_CUTOVER: 'approved',
@@ -132,6 +137,88 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
   assert.equal(
     (await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='capsule'").first()).n,
     1,
+  );
+  await db.prepare('UPDATE rx_policy SET enabled=1,rewards=1').run();
+  const call = (path, body) => request('/v7/reactor/' + path, body, users[0]);
+  const encodeToken = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
+  const unsigned =
+    encodeToken({ alg: 'HS256', typ: 'JWT' }) +
+    '.' +
+    encodeToken({
+      channel_id: '9',
+      user_id: '101',
+      opaque_user_id: 'U123',
+      role: 'viewer',
+      exp: Math.floor(Date.now() / 1000) + 120,
+    });
+  const signed = unsigned + '.' + createHmac('sha256', secret).update(unsigned).digest('base64url');
+  async function panel(path, b) {
+    const res = await mf.dispatchFetch(base + '/v7/reactor/' + path, {
+      method: b ? 'POST' : 'GET',
+      headers: {
+        Origin: panelOrigin,
+        Authorization: 'Extension ' + signed,
+        'Content-Type': 'application/json',
+      },
+      body: b ? JSON.stringify(b) : undefined,
+    });
+    const value = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(value).slice(0, 120));
+    return value;
+  }
+  const first = await call('start', { mode: 1, daily: false, rules, nonce: crypto.randomUUID() });
+  assert.equal((await panel('state')).active.id, first.id);
+  const g = await panel('resume', { id: first.id, seq: 0, resumes: 0 });
+  const state = { ...g.state },
+    events = [];
+  for (let i = 320; i < 11000 && events.length < 6; i += 33) {
+    const { distance, width } = sector(state, g, i);
+    if (distance < width * 0.94 && distance > width * 0.4 && i - state.last >= 360) {
+      assert(hit(state, g, i));
+      events.push(i);
+    }
+  }
+  assert.equal(events.length, 6);
+  const elapsed = events.at(-1) + 55;
+  await new Promise((resolve) => setTimeout(resolve, elapsed));
+  const finish = {
+    id: g.id,
+    seq: 0,
+    resumes: 1,
+    rules,
+    seed: g.seed,
+    mode: g.mode,
+    elapsed,
+    events,
+    finish: true,
+  };
+  const saved = await panel('frame', finish);
+  assert(
+    saved.saved &&
+      saved.place === 1 &&
+      saved.best === state.score &&
+      saved.xp === 1 &&
+      saved.points === 2,
+  );
+  assert.deepEqual(await panel('frame', finish), saved);
+  const history = await call('history?kind=ranked');
+  assert.equal(history.items.length, 1);
+  assert.equal(history.items[0].score, state.score);
+  assert.deepEqual(history, await panel('history?kind=ranked'));
+  assert.equal((await call('top?mode=1&period=all')).place, 1);
+  assert.deepEqual((await call('state')).profile, (await panel('state')).profile);
+  assert.equal((await request('/v7/me', null, users[0])).profile.xp, 501);
+  const row = await db.prepare("SELECT summary FROM rx_runs WHERE status='valid'").first();
+  const summary = JSON.parse(row.summary);
+  assert.equal(summary.twitchId, '101');
+  assert.equal(summary.xp, 1);
+  assert(!JSON.stringify(history).includes('twitchId'));
+  assert.equal(
+    (await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='reactor'").first()).n,
+    1,
+  );
+  console.log(
+    'Miniflare D1, website to signed panel recovery, PB, ranking, shared history and single XP grant verified',
   );
   const viewerOrigin = 'https://ilya427855-max.github.io';
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [

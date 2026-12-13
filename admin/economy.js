@@ -303,7 +303,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       const isRecord = r.score > (previous || 0);
       const stats = await one(
         db,
-        "SELECT (SELECT max(score) FROM rx_runs WHERE status='valid' AND rules=2 AND mode=? AND challenge=?) high,(SELECT coalesce(sum(energy),0) FROM rx_runs WHERE week=? AND status='valid') total",
+        "SELECT (SELECT max(score) FROM rx_runs WHERE status='valid' AND rules=? AND mode=? AND challenge=?) high,(SELECT coalesce(sum(energy),0) FROM rx_runs WHERE week=? AND status='valid') total",
+        r.rules,
         r.mode,
         r.challenge,
         cal.week,
@@ -332,10 +333,11 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       extra.push(
         guard(
           db,
-          "EXISTS(SELECT 1 FROM rx_sessions WHERE id=? AND pid=? AND seq=? AND status='active') AND EXISTS(SELECT 1 FROM rx_policy WHERE rev=? AND enabled=1)",
+          "EXISTS(SELECT 1 FROM rx_sessions WHERE id=? AND pid=? AND seq=? AND issued=? AND status='active') AND EXISTS(SELECT 1 FROM rx_policy WHERE rev=? AND enabled=1)",
           session,
           pid,
           seq,
+          arg.issued,
           policy.rev,
         ),
         s("UPDATE rx_sessions SET status='finished' WHERE id=?", session),
@@ -344,7 +346,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           session,
           pid,
           r.mode,
-          2,
+          r.rules,
           r.challenge,
           cal.season,
           cal.week,
@@ -356,7 +358,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           energy,
           'valid',
           t,
-          JSON.stringify(run),
+          JSON.stringify({ ...run, twitchId: uid }),
         ),
       );
       if (
@@ -753,7 +755,13 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     }
     if (level(life) > level(w.life)) notify('level', level(life));
     if (run)
-      extra.push(s('UPDATE rx_runs SET summary=? WHERE id=?', JSON.stringify(run), arg.session));
+      extra.push(
+        s(
+          'UPDATE rx_runs SET summary=? WHERE id=?',
+          JSON.stringify({ ...run, twitchId: uid }),
+          arg.session,
+        ),
+      );
     if (w.inherited) extra.push(s('UPDATE kr36_portal SET inherited=0 WHERE pid=?', pid));
     const r = {
       ...(run ? { run } : {}),

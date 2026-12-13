@@ -1,5 +1,5 @@
 // Deterministic, millisecond-based simulation shared by both renderers and D1 adjudication.
-export const rules = 2,
+export const rules = 3,
   span = 12000,
   blocks = 20;
 export const modes = ['Штатный', 'Форсаж', 'Критический'],
@@ -60,6 +60,12 @@ export const initial = () => ({
   peak: 0,
   cooled: false,
   precise: 0,
+  tight: 0,
+  repeats: 0,
+  interval: 0,
+  pair: null,
+  angle: 0,
+  anchor: 0,
   elapsed: 0,
   over: false,
   last: -200,
@@ -70,52 +76,84 @@ export function mix(seed, n) {
   x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
   return (x ^ (x >>> 16)) >>> 0;
 }
+// Integrate the velocity from the previous action, never multiply elapsed
+// time by the new velocity. Each checkpoint carries the continuous beam angle.
 export function sector(s, game, ms) {
   const { mode, seed, mod } = game,
-    p = phase(s.combo),
-    count = s.hits + s.misses,
-    previous = s.last < game.seq * span ? 0 : s.last - game.seq * span;
-  const reverse = (mode === 2 || mod === 3 || p >= 3) && Math.floor(ms / 4000) % 2 === 1;
-  const wave = mode > 0 || p > 0;
-  const speed = [0.48, 0.7, 0.92][mode] * (1 + p * 0.06) * (mod === 0 ? 1.18 : 1);
-  const time = ms / 1000;
-  const turns = (reverse ? 8 - time : time) + (wave ? 0.055 * Math.sin(Math.PI * time) : 0);
-  const ray = turns * speed;
-  const width =
-    [0.112, 0.088, 0.068][mode] *
-    (1 - p * 0.042) *
-    (mod === 1 ? 0.8 : 1) *
-    (mode === 2 || p > 1 ? 1 + 0.1 * Math.sin(4 * time) : 1);
-  const double = (mode > 0 || mod === 4 || p >= 2) && s.combo % 6 === 5;
-  const target = (mix(seed, count) % 5000) / 10000 + 0.25;
-  const distance = Math.abs(((ray - target + 20.5) % 1) - 0.5);
-  const warning =
-    (mode === 2 || mod === 3 || p >= 3) && ms % 4000 > 3000
-      ? 'Смена направления'
-      : double
-        ? 'Двойной импульс'
-        : wave
-          ? 'Пульсация'
-          : '';
+    stamp = game.seq * span + ms;
+  const level = Math.min(1, s.max / 110 + stamp / 600000);
+  const advanced = s.max >= 100;
+  const invert = mode === 2 || mod === 3 || s.max >= (mode ? 15 : 30);
+  const period = advanced ? 3000 : 4000;
+  const flip = Math.floor(ms / period);
+  const reverse = invert && flip % 2 === 1;
+  const speed = [0.46, 0.69, 0.9][mode] * (1 + 0.43 * level) * (mod === 0 ? 1.14 : 1);
+  const surge = advanced ? 0.21 : mode || s.max >= 10 ? 0.14 : 0;
+  const omega = (Math.PI * 2000) / period;
+  const distanceAt = (x) => {
+    const time = (invert ? period - Math.abs((x % (2 * period)) - period) : x) / 1000;
+    return speed * (time - (surge * Math.sin(omega * time)) / omega);
+  };
+  const ray = s.angle + distanceAt(ms) - distanceAt(s.anchor - game.seq * span);
+  const t = stamp / 1000,
+    wave = mode === 2 || s.max >= (mode ? 6 : 18);
+  const width = Math.max(
+    [0.067, 0.052, 0.044][mode],
+    [0.115, 0.086, 0.069][mode] *
+      (1 - 0.32 * level) *
+      (mod === 1 ? 0.82 : 1) *
+      (wave ? 1 + 0.14 * Math.sin(4 * t) : 1),
+  );
+  const double =
+    s.pair !== null ||
+    ((mode > 0 || mod === 4 || s.max >= 20) && (s.combo + 1) % (advanced ? 4 : 6) === 0);
+  const center = (mix(seed, s.hits + s.misses) % 10000) / 10000;
+  const drift =
+    mode || s.max >= 10 ? (advanced ? 0.054 : 0.032) * Math.sin(2.4 * t + center * 6) : 0;
+  const target =
+    s.pair === null ? center + drift : s.pair + 0.024 * Math.sin((stamp - s.last) * 0.003);
+  const preview = target + (reverse ? -1 : 1) * 0.42;
+  const distance = Math.abs(ray - target - Math.round(ray - target));
+  const warning = [
+    invert && ms % period >= period - 1000 ? 'Разворот' : '',
+    double ? (s.pair === null ? 'Дубль 1/2' : 'Дубль 2/2') : '',
+    surge && Math.cos((omega * ms) / 1000) < -0.2 ? 'Ускорение' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return {
     ray,
     target,
+    preview,
     width,
     distance,
     reverse,
     warning,
     double,
-    ready: previous === 0 || ms - previous >= 150,
+    ready: stamp - s.last >= 150,
   };
+}
+export function checkpoint(s, g) {
+  s.angle = sector(s, g, span).ray % 1;
+  s.anchor = (g.seq + 1) * span;
 }
 export function hit(s, g, ms) {
   const stamp = g.seq * span + ms;
   if (s.over || !Number.isInteger(ms) || ms < 0 || ms > span || stamp - s.last < 150) return false;
-  const { distance, width, double } = sector(s, g, ms);
+  const { distance, width, double, preview, ray } = sector(s, g, ms);
+  const second = s.pair !== null;
+  s.pair = null;
+  const gap = stamp - s.last;
+  if (s.last >= 0 && gap < 205) s.tight++;
+  if (Math.abs(gap - s.interval) <= 2) s.repeats++;
+  s.interval = gap;
+  s.angle = ray;
+  s.anchor = stamp;
   s.last = stamp;
   let message;
   if (distance <= width) {
     const exact = distance <= width * (g.mod === 6 ? 0.18 : 0.32);
+    if (double && !second) s.pair = preview;
     s.combo++;
     s.hits++;
     s.max = Math.max(s.max, s.combo);
@@ -126,8 +164,16 @@ export function hit(s, g, ms) {
     s.heat = Math.max(0, s.heat - (g.mod === 5 ? 1 : exact ? 10 : 3));
     const resonance = s.series >= 3;
     s.score +=
-      (exact ? 150 : 100) * (double ? 2 : 1) + (resonance ? 50 : 0) + 5 * Math.min(s.combo, 30);
-    message = resonance ? 'Резонанс' : exact ? 'Идеально' : double ? 'Двойной импульс' : 'Успешно';
+      (exact ? 150 : 100) * (second ? 2 : 1) + (resonance ? 50 : 0) + 5 * Math.min(s.combo, 30);
+    message = second
+      ? 'Двойной импульс ×2'
+      : s.pair !== null
+        ? 'Попади во вторую дугу'
+        : resonance
+          ? 'Резонанс'
+          : exact
+            ? 'Идеально'
+            : 'Успешно';
   } else {
     s.misses++;
     s.combo = s.series = 0;
@@ -160,6 +206,7 @@ export function replay(state, game, events, elapsed) {
     return null;
   const s = { ...state };
   for (const t of events) if (t > elapsed || !hit(s, game, t)) return null;
+  if (elapsed === span) checkpoint(s, game);
   s.elapsed = game.seq * span + elapsed;
   return s;
 }

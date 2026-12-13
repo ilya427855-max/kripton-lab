@@ -48,7 +48,7 @@ try {
         new Request(u, { method: req.method(), headers: req.headers(), body: req.postData() }),
         env,
         u,
-        now,
+        Math.floor(Date.now() / 1000),
       );
       return r.fulfill({
         status: result.status,
@@ -190,10 +190,10 @@ try {
     for (const mode of ['Штатный', 'Форсаж', 'Критический']) {
       await frame.getByRole('button', { name: mode, exact: true }).click();
       await frame.getByRole('button', { name: 'Тренировка', exact: true }).click();
-      await frame.locator('.rx-fire').click();
+      await frame.getByText('Стабилизировать', { exact: true }).click();
       const end = frame.getByText('Завершить попытку', { exact: true });
-      if (await end.isVisible()) await end.click();
-      await frame.getByText('Сыграть ещё', { exact: true }).click();
+      if (await end.evaluateAll((nodes) => nodes.some((n) => !n.disabled))) await end.click();
+      await frame.getByText('Играть снова', { exact: true }).click();
       await frame.getByText('Завершить попытку', { exact: true }).click();
       await frame.getByText('Выбрать режим', { exact: true }).click();
     }
@@ -202,6 +202,12 @@ try {
   await p.waitForSelector('.rx-core');
   await p.screenshot({ path: 'test-results/playing.png' });
   await playModes(p);
+  await p.goto(site + '/kripton-lab/#reactor/history');
+  await p.reload();
+  await p.getByRole('button', { name: 'Тренировки', exact: true }).click();
+  await p.waitForSelector('.rx-list article:nth-child(6)');
+  assert.equal(await p.locator('.rx-list article').count(), 6);
+
   await p.goto(site + '/kripton-lab/#reactor/daily');
   await p.waitForSelector('.rx-core');
   await p.goto(site + '/kripton-lab/#reactor/top');
@@ -246,8 +252,11 @@ try {
   await frame.locator('.rx-fire').tap();
   await demo.screenshot({ path: 'test-results/test-frame.png' });
   await demo.close();
-  assert.equal(db.db.prepare('SELECT count(*) n FROM rx_runs').get().n, 0);
-  console.log('Three site and isolated iframe practice modes, replay, touch, daily, no writes');
+  assert.equal(db.db.prepare("SELECT count(*) n FROM rx_runs WHERE status='practice'").get().n, 6);
+  assert.equal(db.db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='reactor'").get().n, 0);
+  console.log(
+    'Three site and isolated iframe practice modes, replay, touch, daily, persistent signed history, no guest writes',
+  );
   await p.goto(site + '/kripton-lab/#capsule');
   await p.locator('#page .primary').first().click();
   await p.locator('#detail .primary').click();

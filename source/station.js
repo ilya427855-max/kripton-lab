@@ -2191,8 +2191,17 @@ async function openCore(a, w) {
       tab: location.hash.split('/')[1],
       settings: prefs,
       save,
-      updated: () => {
+      updated: async () => {
         expired = true;
+        const session = token;
+        if (!session) return;
+        const [user, mail] = await Promise.all([
+          api('me').catch(() => null),
+          api('inbox').catch(() => null),
+        ]);
+        if (session !== token || key !== turn) return;
+        if (user) me = user;
+        if (mail) messages = mail;
       },
       navigate: (t) => go('reactor/' + t),
     });

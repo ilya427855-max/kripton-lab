@@ -289,3 +289,67 @@ body.panel {
       0 89px;
   }
 }
+
+.rx-card {
+  text-align: center;
+  padding: 1em;
+  border: 1px solid #43d6c755;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at top, #18496488, transparent 75%), #091b30;
+}
+.rx-card h3,
+.rx-card p {
+  margin: 0.45em 0;
+}
+.rx-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 45%), 1fr));
+  gap: 0.38em;
+  margin: 1em 0;
+}
+.rx-stats div {
+  padding: 0.42em 0.15em;
+  border-radius: 10px;
+  background: #073352aa;
+  overflow-wrap: anywhere;
+}
+.rx-stats strong,
+.rx-stats small {
+  display: block;
+}
+.rx-ack {
+  color: #79efcf;
+}
+.rx-pb h3 {
+  color: #ffe6a1;
+}
+.rx-pb {
+  animation: rx-crown 1.1s ease-out both;
+}
+@keyframes rx-crown {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  45% {
+    box-shadow: inset 0 0 44px #ffde7744;
+    border-color: #ffdf79;
+  }
+  100% {
+    border-color: #ffdf7988;
+  }
+}
+.rx-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  background: #234c70;
+  color: #9eeeff;
+  border-radius: 50%;
+}
+.panel .rx-card {
+  padding: 0.45em;
+  font-size: 0.88em;
+}

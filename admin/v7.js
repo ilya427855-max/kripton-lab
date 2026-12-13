@@ -1,3 +1,4 @@
+import { rules } from '../source/core.js';
 import { extensionUser, panelOrigin } from './extension.js';
 import { reactor, settleCore } from './reactor.js';
 import { helixLogin } from './twitch.js';
@@ -425,7 +426,7 @@ async function route(req, env, u, t, admin) {
     const w = await one(
       db,
       `
-      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT json_group_array(json_object('mode',mode,'score',score)) FROM (SELECT mode,max(score) score FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND challenge='' AND rules=2 GROUP BY mode)) records,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
+      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT max(score) FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND rules=${rules}) reactorBest,(SELECT json_group_array(json_object('mode',mode,'score',score)) FROM (SELECT mode,max(score) score FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND challenge='' AND rules=${rules} GROUP BY mode)) records,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
         json_extract(c.body,'$.timezone') AS timezone,json_extract(c.body,'$.season') AS season,
         NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
         (SELECT json_group_array(json_object('name',name,'at',at))
@@ -454,6 +455,7 @@ async function route(req, env, u, t, admin) {
             banned: w.banned,
             level: level(w.life),
             ...daily(w, w, t),
+            reactor: { ...JSON.parse(w.data).reactor, best: w.reactorBest },
             missions: goals(daily(w, w, t), w),
             distinctions: distinctions(JSON.parse(w.data)),
             extraTitles: earnedTitles(JSON.parse(w.data)),
