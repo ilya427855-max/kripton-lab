@@ -73,7 +73,7 @@ export function daily(w, c, t) {
     settings: {
       hud: false,
       public: false,
-      risk: false,
+      risk: true,
       specialty: specialties[0],
       level: !!settings.public,
       achievements: !!settings.hud,
@@ -81,13 +81,14 @@ export function daily(w, c, t) {
       stats: !!settings.hud,
       balance: !!settings.hud,
       ...settings,
+      ...(w.inherited ? { risk: true } : {}),
     },
   };
 }
 export const wallet = (db, uid) =>
   one(
     db,
-    'SELECT w.*,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',
+    'SELECT w.*,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',
     uid,
   );
 export async function currentEvent(db, t) {
@@ -173,10 +174,14 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     check(w, 'UNLINKED', 403);
     const pid = w.pid,
       refund = kind === 'refund',
-      admin = kind === 'adjust';
+      admin = kind === 'adjust',
+      personal = ['settings', 'privacy', 'pause', 'specialty', 'wear'].includes(kind);
     check(!c.frozen, 'DRIFT', 503);
     check(
-      refund || admin || kind === 'settings' || (!w.banned && c.mode === 'normal' && !c.safe),
+      refund ||
+        admin ||
+        ['settings', 'privacy', 'pause'].includes(kind) ||
+        (!w.banned && c.mode === 'normal' && !c.safe),
       'READ_ONLY',
       403,
     );
@@ -184,6 +189,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       day = d.day,
       week = d.week,
       extra = [],
+      news = [],
+      notify = (type, value) => news.push({ type, value }),
       s = (q, ...a) => sql(db, q, ...a);
     let cost = 0,
       payout = 0,
@@ -197,6 +204,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       const list = index < 4 ? day.quests : week.quests;
       if (!c.flags.quest || list.includes(index)) return;
       list.push(index);
+      notify('quest', c.quests[index]);
       payout += xp;
       rep++;
       d.materials += index < 4 ? 1 : 3;
@@ -204,6 +212,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       d.completed = (d.completed || 0) + 1;
     }
     function give(i) {
+      notify(kind === 'craft' && arg === i ? 'craft' : 'item', i);
       d.received ??= {};
       if (!d.inventory[i]) d.received[i] = t;
       d.inventory[i] = (d.inventory[i] || 0) + 1;
@@ -263,6 +272,34 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       cost = g.cost_xp;
       payout = o.payout_xp;
       label = o.name;
+    } else if (kind === 'privacy') {
+      check(typeof arg === 'boolean');
+      for (const key of [
+        'public',
+        'level',
+        'collection',
+        'achievements',
+        'stats',
+        'balance',
+        'hud',
+      ])
+        d.settings[key] = arg;
+    } else if (kind === 'pause') {
+      check(typeof arg === 'boolean');
+      d.settings.risk = !arg;
+    } else if (kind === 'specialty') {
+      check(specialties.includes(arg));
+      d.settings.specialty = arg;
+    } else if (kind === 'wear' && arg?.slot === 'ornament') {
+      check(
+        arg.value === null ||
+          (int(arg.value, 12, 19) &&
+            c.recipes.some((r) => r.item === arg.value) &&
+            d.inventory[arg.value] > 0),
+        'LOCKED',
+        403,
+      );
+      d.ornament = arg.value;
     } else if (kind === 'wear') {
       const titles = [
         'Стажёр',
@@ -312,10 +349,15 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       }
       d.settings.specialty = arg.specialty;
     } else if (kind === 'craft' || kind === 'recycle') {
+      if (kind === 'craft' && typeof arg === 'object') {
+        check(arg?.version === c.v, 'STALE', 409);
+        arg = arg.item;
+      }
       check(int(arg, 0, 29));
       if (kind === 'craft') {
         const r = c.recipes.find((x) => x.item === arg);
         check(r && d.materials >= r.materials, 'MATERIALS', 409);
+        check((d.inventory[arg] || 0) < 999, 'FULL', 409);
         d.materials -= r.materials;
         give(arg);
         week.craft++;
@@ -443,7 +485,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       dk = arg.kr;
       label = arg.reason;
     } else check(false);
-    if (!refund && !admin && kind !== 'settings') {
+    if (!refund && !admin && !personal) {
       if (week.chat >= 3) award(4, 0);
       if (week.pet >= 3) award(5, 0);
       if (week.event >= 2) award(6, 0);
@@ -461,7 +503,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       'BALANCE',
       409,
     );
-    if (c.flags.achievements && !refund && !admin && kind !== 'settings') {
+    if (c.flags.achievements && !refund && !admin && !personal) {
       const values = {
         ...d,
         items: Object.keys(d.inventory).length,
@@ -472,6 +514,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         .filter((b) => values[b.key] >= b.n && !d.grants.includes(b.name))
         .map((b) => b.name);
       d.grants.push(...added);
+      for (const name of added) notify('badge', name);
       if (added.length)
         extra.push(
           s(
@@ -482,7 +525,10 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           ),
         );
     }
+    if (level(life) > level(w.life)) notify('level', level(life));
+    if (w.inherited) extra.push(s('UPDATE kr36_portal SET inherited=0 WHERE pid=?', pid));
     const r = {
+      news,
       id,
       kind,
       at: t,
@@ -543,7 +589,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
           t,
         ),
       );
-    if (kind === 'settings')
+    if (kind === 'settings' || kind === 'privacy')
       batch.push(s('DELETE FROM v7_heartbeat WHERE name LIKE ?', 'hud:' + uid + ':%'));
     if (day.quests.length)
       batch.push(

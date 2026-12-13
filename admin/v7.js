@@ -1,3 +1,4 @@
+import { ranking, viewer, inbox } from './portal.js';
 import { check, level, levels, ranks, specialties, badges, release } from './catalog.js';
 import {
   one,
@@ -51,7 +52,21 @@ export async function register(env, uid, login, verified = false) {
       s(
         'INSERT INTO v7_wallet(pid,xp,life,kr,data,legacy_rev) VALUES(' + pid + ',0,0,0,?,0)',
         uid,
-        JSON.stringify({ days: 0, trust: 20, legacy: [] }),
+        JSON.stringify({
+          days: 0,
+          trust: 20,
+          legacy: [],
+          settings: {
+            public: true,
+            level: true,
+            achievements: true,
+            collection: true,
+            stats: true,
+            balance: true,
+            hud: true,
+            risk: true,
+          },
+        }),
       ),
       s(
         "INSERT INTO v7_ledger SELECT 'opening:'||pid,pid,0,'opening','',0,0,0,0,'{}',?,unixepoch() FROM v7_wallet WHERE pid=" +
@@ -205,6 +220,7 @@ async function route(req, env, u, t, admin) {
     } = c;
     const enabled = c.mode === 'normal' && !c.safe && !c.frozen;
     return {
+      recipeVersion: c.v,
       season,
       welcome,
       timezone,
@@ -249,6 +265,11 @@ async function route(req, env, u, t, admin) {
     check(s, 'AUTH', 401);
     return { token };
   }
+  if (m === 'GET' && ['/v7/ranking', '/v7/viewer'].includes(p)) {
+    const login = u.searchParams.get('login');
+    if (p === '/v7/viewer') return viewer(db, login);
+    if (!req.headers.get('Authorization')) return ranking(db, await config(db), u, t);
+  }
   const a = admin && o === env.ADMIN_ORIGIN ? await admin() : null;
   const token = await hash((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
   const user = a
@@ -262,6 +283,7 @@ async function route(req, env, u, t, admin) {
   check(user, 'AUTH', 401);
   const uid = user.uid;
   await limit(db, 'user:' + uid, t, 60, 60);
+  if (p === '/v7/ranking' && m === 'GET') return ranking(db, await config(db), u, t, uid);
   if (p === '/v7/logout' && m === 'POST') {
     await sql(db, 'DELETE FROM v7_sessions WHERE token=?', token).run();
     return { ok: true };
@@ -276,7 +298,7 @@ async function route(req, env, u, t, admin) {
     const w = await one(
       db,
       `
-      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,
+      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
         json_extract(c.body,'$.timezone') AS timezone,
         NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
         (SELECT json_group_array(json_object('name',name,'at',at))
@@ -296,6 +318,7 @@ async function route(req, env, u, t, admin) {
       dates: w ? JSON.parse(w.dates) : [],
       profile: w
         ? {
+            contribution: w.contribution,
             xp: w.xp,
             life: w.life,
             kr: w.kr,
@@ -310,6 +333,18 @@ async function route(req, env, u, t, admin) {
   }
   const w = await wallet(db, uid);
   check(w, 'UNLINKED', 403);
+  if (p === '/v7/inbox') return inbox(db, w.pid, m === 'POST' ? b : null);
+  if (p === '/v7/receipt' && m === 'GET') {
+    const id = u.searchParams.get('id');
+    check(/^[a-f0-9-]{36}$/.test(id || ''));
+    const row = await one(
+      db,
+      'SELECT receipt FROM v7_ledger WHERE id=? AND pid=?',
+      'web:' + uid + ':' + id,
+      w.pid,
+    );
+    return { receipt: row ? JSON.parse(row.receipt) : null };
+  }
   if (p === '/v7/onboarding' && m === 'POST') {
     check(['completed', 'skipped'].includes(b.result) && Object.keys(b).length === 1);
     await sql(db, 'INSERT OR IGNORE INTO kr36_visits VALUES(?,?,?)', uid, t, b.result).run();
@@ -328,13 +363,21 @@ async function route(req, env, u, t, admin) {
           start,
           offset,
         )
-      ).map((x) => ({ ...JSON.parse(x.receipt), kind: x.kind, at: x.at, status: x.status })),
+      ).map((x) => ({
+        ...JSON.parse(x.receipt),
+        kind: x.kind,
+        at: x.at,
+        status: x.status,
+      })),
     };
   }
   check(
     p === '/v7/action' &&
       m === 'POST' &&
       [
+        'privacy',
+        'pause',
+        'specialty',
         'wear',
         'settings',
         'experiment',
@@ -349,6 +392,7 @@ async function route(req, env, u, t, admin) {
       /^[a-f0-9-]{36}$/.test(b.id) &&
       Object.keys(b).every((k) => ['id', 'kind', 'arg'].includes(k)),
   );
+  if (b.kind === 'craft') check(b.arg && Number.isInteger(b.arg.version), 'STALE', 409);
   return apply(db, uid, 'web:' + uid + ':' + b.id, b.kind, b.arg ?? null, t);
 }
 export async function api(req, env, u, t, admin) {

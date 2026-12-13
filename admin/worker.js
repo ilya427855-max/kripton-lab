@@ -25,7 +25,10 @@ const headers = {
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const response = (body, type, status = 200, extra = {}) =>
-  new Response(body, { status, headers: { ...headers, 'Content-Type': type, ...extra } });
+  new Response(body, {
+    status,
+    headers: { ...headers, 'Content-Type': type, ...extra },
+  });
 const json = (body, status = 200) =>
   response(JSON.stringify(body), 'application/json; charset=utf-8', status);
 const cookie = (name, value, age) =>
@@ -163,7 +166,14 @@ async function previewV4(req, env, u) {
     };
     const verified = Object.keys(actual).every((k) => actual[k] === expected[k]);
     return json(
-      { version: '4-preview', mode: 'read-only', source: 'd1-import', verified, actual, expected },
+      {
+        version: '4-preview',
+        mode: 'read-only',
+        source: 'd1-import',
+        verified,
+        actual,
+        expected,
+      },
       verified ? 200 : 409,
     );
   }
@@ -249,7 +259,11 @@ async function economyV4(req, env, u) {
       .bind(q, page * 50)
       .all();
     const items = rows.results || [];
-    return json({ items: items.slice(0, 50), has_more: items.length > 50, page });
+    return json({
+      items: items.slice(0, 50),
+      has_more: items.length > 50,
+      page,
+    });
   }
   if (m === 'GET' && p === '/api/v4/balance') {
     const login = u.searchParams.get('login');
@@ -348,7 +362,9 @@ async function economyV4(req, env, u) {
     const saved = await lookup();
     if (!saved)
       return json(
-        { error: 'Операция не выполнена: профиль, режим, недостаточный баланс или лимит' },
+        {
+          error: 'Операция не выполнена: профиль, режим, недостаточный баланс или лимит',
+        },
         409,
       );
     return result(saved, write.meta.changes !== 1);
@@ -397,7 +413,7 @@ async function publicV4(req, env, u) {
       if (!loginPattern.test(login || '')) return send(null, 400);
       const r = await one(
         db,
-        "SELECT p.twitch_login user,w.life FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE p.twitch_login=? AND coalesce(json_extract(data,'$.settings.level'),json_extract(data,'$.settings.public'))=1 AND w.banned=0",
+        "SELECT p.twitch_login user,w.life FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE p.twitch_login=? AND json_extract(data,'$.settings.public')=1 AND json_extract(data,'$.settings.level')=1 AND w.banned=0",
         login,
       );
       return send(r ? { user: r.user, level: level(r.life) } : null);
@@ -457,7 +473,12 @@ async function handle(req, env) {
   if (m === 'GET' && p === '/admin.css') return response(CSS, 'text/css; charset=utf-8');
   if (m === 'GET' && p === '/admin.js') return response(CLIENT, 'text/javascript; charset=utf-8');
   if (!config(env))
-    return json({ error: 'Проверьте привязку DB, ADMIN_ORIGIN и параметры Twitch в Worker' }, 503);
+    return json(
+      {
+        error: 'Проверьте привязку DB, ADMIN_ORIGIN и параметры Twitch в Worker',
+      },
+      503,
+    );
   if (u.origin !== env.ADMIN_ORIGIN) return json({ error: 'Неверный адрес' }, 403);
   if (m === 'POST' && req.headers.get('Origin') !== env.ADMIN_ORIGIN)
     return json({ error: 'Запрос отклонён' }, 403);
@@ -544,6 +565,13 @@ async function handle(req, env) {
         signal: AbortSignal.timeout(5000),
       });
       const avatar = profile.ok ? (await profile.json()).data?.[0]?.profile_image_url : '';
+      if (avatar?.startsWith('https://static-cdn.jtvnw.net/'))
+        await sql(
+          env.DB,
+          'INSERT INTO kr36_portal(pid,avatar) SELECT profile_id,? FROM kr36_v4_profiles WHERE twitch_id=? ON CONFLICT(pid) DO UPDATE SET avatar=excluded.avatar',
+          avatar,
+          owner.user_id,
+        ).run();
       const ticket = random();
       await sql(
         env.DB,

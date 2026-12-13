@@ -31,7 +31,13 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
   const cmd = (command, dt) =>
     chat(
       env,
-      { type: 'command', command, event: crypto.randomUUID(), uid: '1', login: 'viewer1' },
+      {
+        type: 'command',
+        command,
+        event: crypto.randomUUID(),
+        uid: '1',
+        login: 'viewer1',
+      },
       t + dt,
       c,
     );
@@ -56,10 +62,10 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
     const r = await cmd('!' + key, 22 + i * 11);
     assert.ok(r.reply?.length > 5 && r.reply.length <= 220);
     assert.doesNotMatch(r.reply, /500 XP/);
-    if (key === 'эксперимент') assert.match(r.reply, /разреши участие/i);
+    if (key === 'эксперимент') assert.match(r.reply, /[+-]?[0-9]+ XP/);
   }
   assert.deepEqual(await cmd('!версия', 0), {});
-  assert.equal((await one(db, 'SELECT rev FROM v7_wallet')).rev, 0);
+  assert.equal((await one(db, 'SELECT rev FROM v7_wallet')).rev, 1);
 });
 
 test('Owner can document a confirmed uncertain delivery exactly once, with no wallet changes or replay', async () => {
@@ -132,5 +138,8 @@ test('Public snapshot honors TTL, excludes private heartbeat data, updates compl
   assert.equal(end.effectsAvailable, false);
   assert.equal(end.completed.length, 1);
   assert.equal(end.completed[0].name, end.event.name);
-  assert.deepEqual((await read(t + 420)).twitch, { verified: false, live: null });
+  assert.deepEqual((await read(t + 420)).twitch, {
+    verified: false,
+    live: null,
+  });
 });

@@ -150,7 +150,7 @@ export async function chat(env, b, t, c, register) {
       .slice(0, text.includes('https://') ? 220 : 140),
   });
   if (['сайт', 'регистрация'].includes(k)) return reply('Лаборатория · ' + site);
-  if (k === 'помощь') return reply('!сайт · !профиль · Все команды ' + site + '#help');
+  if (k === 'помощь') return reply('!сайт · !профиль · Подробнее · ' + site + '#help');
   if (k === 'статус')
     return reply(
       c.mode === 'normal' && !c.safe && !c.frozen
@@ -164,18 +164,7 @@ export async function chat(env, b, t, c, register) {
         : 'Капсула временно недоступна',
     );
   if (k === 'магазин') return reply('Эффекты эфира · ' + site + '#shop');
-  if (k === 'топ') {
-    const a = await top(db, c);
-    return reply(
-      a.length
-        ? 'Топ · ' +
-            a
-              .slice(0, 3)
-              .map((x) => x.user)
-              .join(' · ')
-        : 'В рейтинге пока нет участников',
-    );
-  }
+  if (k === 'топ') return reply('Топ · ' + site + '#top');
   if (k === 'кот' || k === 'ласка') await beat(db, 'reaction', t, k === 'кот' ? 'stretch' : 'pet');
   if (k === 'ласка' && uid === env.TWITCH_OWNER_ID) return reply('Кот мурчит');
   const e = ['событие', 'вклад'].includes(k) ? await currentEvent(db, t) : null;
@@ -205,7 +194,7 @@ export async function chat(env, b, t, c, register) {
     } catch (err) {
       return reply(
         {
-          OPT_IN: 'Разреши участие в профиле',
+          OPT_IN: 'Личная пауза · ' + site + '#help',
           BALANCE: 'Недостаточно XP',
           COOLDOWN: 'Лимит исчерпан или ещё идёт перезарядка',
           INACTIVE: 'Сейчас нет активного события',
@@ -217,7 +206,7 @@ export async function chat(env, b, t, c, register) {
   }
   const lv = level(w.life),
     rank = ranks[Math.min(19, lv - 1)],
-    count = d.grants.length + (d.legacy?.length || 0);
+    count = new Set([...d.grants, ...(d.legacy || [])]).size;
   const active = c.quests.filter((_, i) => !(i < 4 ? d.day : d.week).quests.includes(i));
   const cards = {
     профиль: ['level', 'Ур. ' + lv + ' · ' + rank, 'Мой профиль'],
@@ -252,7 +241,7 @@ export async function chat(env, b, t, c, register) {
     кот: ['stats', 'Кот потягивается', 'Кот', 'Доверие ' + d.trust + ' / 100'],
   };
   const [scope, text, label, extra] = cards[k];
-  if (!a[scope] || w.banned)
+  if (!a.public || !a[scope] || w.banned)
     return reply(
       k === 'кот'
         ? text
@@ -261,7 +250,11 @@ export async function chat(env, b, t, c, register) {
           : label + ' — в профиле',
     );
   if (a.hud && c.flags.overlay && c.overlay.hud && !c.overlay.pause && (await health(db, t)).obs) {
-    const card = { name: b.login, title: k, text: text + (extra ? ' · ' + extra : '') };
+    const card = {
+      name: b.login,
+      title: k,
+      text: text + (extra ? ' · ' + extra : ''),
+    };
     if (scope === 'level') {
       const pic = await one(
         db,
@@ -274,7 +267,7 @@ export async function chat(env, b, t, c, register) {
     }
     await queueCard(db, uid, k, t, card);
   }
-  return reply(text);
+  return reply('@' + b.login + ' · ' + text);
 }
 function queueCard(db, uid, k, t, card) {
   return sql(
