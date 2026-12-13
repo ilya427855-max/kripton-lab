@@ -427,7 +427,7 @@ const tabs = {
   history: 'История',
 };
 const routes = {
-  ...tabs,
+  ...tabs,top:'Топ',inbox:'Уведомления',dress:'Оформить профиль',
   home: 'Главная',
   lab: 'Лаборатория',
   capsule: 'Капсула',
@@ -456,13 +456,13 @@ const aliases = {
   account: 'profile',
   sector: 'lab',
   odds: 'lab',
-  wardrobe: 'settings',
+  wardrobe:'dress',
   live: 'events',
   community: 'help',
 };
 const query = new URLSearchParams(location.search).get('u');
 function route() {
-  const k = location.hash.slice(1) || (query ? 'viewer' : 'home');
+  const k = location.hash.slice(1).split('/')[0] || (query ? 'viewer' : 'home');
   return Object.hasOwn(routes, k) ? k : Object.hasOwn(aliases, k) ? aliases[k] : 'home';
 }
 function copyToast(msg) {
