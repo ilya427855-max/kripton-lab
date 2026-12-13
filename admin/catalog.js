@@ -62,7 +62,7 @@ export const badges = Object.entries({
       n,
   })),
 );
-export const release = '7.1.0';
+export const release = '7.2.0';
 export const defaults = {
   ...base,
   version: '7.0.0',

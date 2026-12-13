@@ -13,11 +13,11 @@ Test-LabGate 'OBS running' { Get-Process obs64 -ErrorAction Stop }
 Test-LabGate 'Streamer.bot running' { Get-Process Streamer.bot -ErrorAction Stop }
 Test-LabGate 'OBS browser sources, audio files and authenticated relay' {
  $r=Invoke-RestMethod 'http://127.0.0.1:17336/status' -TimeoutSec 3
- $r.online -and $r.chatEnabled -and $r.echoFilter -and $r.alertsEnabled -and $r.soundEnabled -and $r.audio -and $r.connected -and $r.chat -and $r.release -eq '7.1.0' -and $r.channels -contains 'all' -and $r.channels -contains 'chat' -and $r.rendered.rig
+ $r.online -and $r.chatEnabled -and $r.echoFilter -and $r.alertsEnabled -and $r.soundEnabled -and $r.audio -and $r.connected -and $r.chat -and $r.release -eq '7.2.0' -and $r.channels -contains 'all' -and $r.channels -contains 'chat' -and $r.rendered.rig
 }
 $state=$null
 try{$state=Get-LabStatus}catch{}
-Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 8 -and $state.release -eq '7.1.0' -and $state.ownerConfigured -and $state.deployment }
+Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 9 -and $state.release -eq '7.2.0' -and $state.ownerConfigured -and $state.deployment }
 Test-LabGate 'Ledger and safety' { $state -and $state.drift -eq 0 -and !$state.config.frozen -and !$state.config.safe -and $state.config.mode -eq 'normal' }
 Test-LabGate 'Twitch channel identity via Helix' { $state.twitch.verified }
 Test-LabGate 'Bot and OBS heartbeats' { $state.bot -and $state.botRelease -eq $state.release -and $state.obs }

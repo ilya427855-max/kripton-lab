@@ -93,6 +93,10 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
     kind: 'settings',
     arg: { hud: true, risk: true, public: false, specialty: 'Инженер' },
   });
+  assert.equal((await request('/v7/ranking')).items.length, 0);
+  assert.equal((await request('/v7/inbox')).items.length, 0);
+  await request('/v7/inbox', { ids: [] });
+  assert.deepEqual(await request('/v7/viewer?login=tester'), {});
   const users = Array.from({ length: 100 }, () => crypto.randomUUID() + crypto.randomUUID());
   await db.batch(
     await Promise.all(

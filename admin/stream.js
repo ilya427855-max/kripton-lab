@@ -267,7 +267,7 @@ export async function chat(env, b, t, c, register) {
     }
     await queueCard(db, uid, k, t, card);
   }
-  return reply('@' + b.login + ' · ' + text);
+  return reply(text);
 }
 function queueCard(db, uid, k, t, card) {
   return sql(

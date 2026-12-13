@@ -95,7 +95,7 @@ function handler(req, res) {
     return res.end(
       JSON.stringify({
         online: online(),
-        release: '7.1.0',
+        release: '7.2.0',
         chat: chat.ready,
         chatEnabled: enabled && settings.chatEnabled === true,
         echoFilter: enabled && settings.bots === false,

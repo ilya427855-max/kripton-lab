@@ -12,7 +12,7 @@ using Newtonsoft.Json.Linq;
 public class CPHInline
 {
     private const string Endpoint = "https://kripton-lab-admin.ilya427855.workers.dev/v7/bot";
-    private const string Release = "7.1.0";
+    private const string Release = "7.2.0";
     private Timer timer;
     private static readonly object Gate = new object();
     private static readonly Dictionary<string, long> Activity = new Dictionary<string, long>();
