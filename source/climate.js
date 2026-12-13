@@ -83,6 +83,8 @@ export function weather(cfg) {
 }
 button.onclick = () => {
   prefs.snow = !prefs.snow;
+  const toggle = document.getElementById('snow-toggle');
+  if (toggle instanceof HTMLInputElement) toggle.checked = prefs.snow;
   save();
 };
 reduced.onchange = () => weather();

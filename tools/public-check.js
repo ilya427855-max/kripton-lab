@@ -4,6 +4,9 @@ const site = 'https://ilya427855-max.github.io/kripton-lab/';
 const urls = [
   'index.html',
   'source/station.js',
+  'source/art.json',
+  'source/modules.png',
+  'source/glyphs.svg',
   'source/climate.js',
   'source/companion.js',
   'source/companion.png',
@@ -44,6 +47,7 @@ for (const file of [
   'admin/worker.js',
   'docs/RELEASE_STATUS.md',
   'PROGRESS.md',
+  'KRIPTON_LAB_GAME_PORTAL.md',
   'tools/verify.js',
   'stream/relay.js',
   'test/db.js',

@@ -89,9 +89,14 @@ try {
   await p.screenshot({ path: 'test-results/intro.png' });
   await p.getByText('Пропустить', { exact: true }).click();
   await p.waitForSelector('#tour', { state: 'hidden' });
-  for (const width of [1366, 390, 320, 360]) {
+  for (const width of [1440, 390, 320, 375, 768, 1024, 1920, 1366]) {
     await p.setViewportSize({ width, height: 900 });
     for (const route of [
+      'home',
+      'top',
+      'viewer/viewer1',
+      'inbox',
+      'dress',
       'profile',
       'achievements',
       'collection',
@@ -109,7 +114,8 @@ try {
     ]) {
       await p.evaluate((k) => (location.hash = k), route);
       await p.waitForFunction(
-        (k) => location.hash === '#' + k && !document.querySelector('#page').hidden,
+        (k) =>
+          location.hash === '#' + k && document.querySelector('#page').hidden === (k === 'home'),
         route,
       );
       await p.waitForTimeout(75);
@@ -125,10 +131,18 @@ try {
         route,
       );
       if ([1366, 390].includes(width))
-        await p.screenshot({ path: 'test-results/' + route + '-' + width + '.png' });
+        await p.screenshot({
+          path: 'test-results/' + route.replace('/', '-') + '-' + width + '.png',
+        });
+      if (route === 'capsule' || route === 'experiment') {
+        assert.equal(await p.locator('table:visible').count(), 0);
+        await p.getByRole('button', { name: 'Правила и вероятности', exact: true }).click();
+        assert.equal(await p.locator('#detail tr').count(), 13);
+        await p.keyboard.press('Escape');
+      }
       if (route === 'achievements') {
         await p.fill('[type=search]', '730');
-        assert.equal(await p.locator('.shelf article').count(), 1);
+        assert.equal(await p.locator('#page .shelf article').count(), 1);
       }
       if (route === 'settings7' && width === 1366) {
         await p.locator('#page details summary').click();
@@ -148,10 +162,25 @@ try {
   await p.waitForFunction(() =>
     document.querySelector('#companion').textContent.includes('22 / 100'),
   );
+  await p.goto(site + '/kripton-lab/#inbox');
+  await p.getByText('Прочитать все', { exact: true }).click();
+  await p.waitForSelector('#bell:not(.unread)');
+  await p.goto(site + '/kripton-lab/#help');
+  await p.getByText('Взять паузу', { exact: true }).click();
+  await p.waitForSelector('button:has-text("Возобновить участие")');
+  await p.goto(site + '/kripton-lab/#experiment');
+  assert(await p.locator('#page .primary').first().isDisabled());
+  await p.goto(site + '/kripton-lab/#lab');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.evaluate(() => (document.documentElement.style.zoom = '200%'));
+  await p.waitForTimeout(350);
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.evaluate(() => (document.documentElement.style.zoom = '100%'));
+  await p.goto(site + '/kripton-lab/#cat');
   await p.reload();
   await p.waitForSelector('#companion h3');
   await p.locator('#oauth').click();
-  await p.waitForSelector('#oauth:has-text("Выйти")');
+  await p.waitForSelector('#oauth .face');
   assert.equal(await p.locator('#tour[open]').count(), 0);
   await p.goto(site + '/kripton-lab/#settings7');
   await p.locator('#page button:has-text("Как это работает")').click();
