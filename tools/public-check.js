@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const site = 'https://ilya427855-max.github.io/kripton-lab/';
 const urls = [
-  'index.html',
+  'index.html','privacy.html','source/privacy.css',
   'source/station.js',
   'source/reactor.js',
   'source/core.js',
