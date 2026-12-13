@@ -179,6 +179,7 @@ function receipt(r) {
       cancelled: 'Отменён',
       started: 'Запущен',
       delivered: 'Показан',
+      owner_confirmed: 'Показ подтверждён владельцем',
       refunded: 'Возврат',
       uncertain: 'Уточняется',
       leased: 'Ожидает показа',

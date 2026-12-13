@@ -12,7 +12,11 @@ export function echo(text, dir, now = Math.floor(Date.now() / 1000)) {
     const key = t + ' ' + checksum;
     if (consumed.has(key)) continue;
     try {
-      if (readFileSync(join(dir, 'echo-' + (t % 24) + '.txt'), 'utf8') === key) {
+      if (
+        readFileSync(join(dir, 'echo-' + (t % 24) + '.txt'), 'utf8')
+          .split(/\r?\n/)
+          .includes(key)
+      ) {
         consumed.add(key);
         if (consumed.size > 32) consumed.delete(consumed.values().next().value);
         return true;
@@ -30,7 +34,7 @@ export function present(
   if (
     data.isTest ||
     data.isFromSharedChatGuest ||
-    (data.broadcaster?.login && data.broadcaster.login !== 'kriptonilya36')
+    (data.broadcaster?.login && String(data.broadcaster.login).toLowerCase() !== 'kriptonilya36')
   )
     return;
   const m = data.message && typeof data.message === 'object' ? data.message : data;
@@ -89,9 +93,24 @@ export function present(
     avatar: settings.avatars && avatar.startsWith('https://static-cdn.jtvnw.net/') ? avatar : '',
   };
 }
+
+export function chatFilter() {
+  const seen = new Set();
+  return (type, data, settings, isEcho) => {
+    if (type === 'ChatMessage') {
+      const message = typeof data.message === 'object' && data.message ? data.message : data;
+      const key = id(message.msgId || message.messageId || message.id);
+      // Remember suppressed IDs too. Retried echoes must not escape a consumed fingerprint.
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      if (seen.size > 512) seen.delete(seen.values().next().value);
+    }
+    return present(type, data, settings, isEcho);
+  };
+}
 export function subscribe(send, settings) {
   const state = { ready: false },
-    seen = new Set();
+    filter = chatFilter();
   let reset = 1000;
   function open() {
     let s, watchdog, heartbeat;
@@ -150,13 +169,8 @@ export function subscribe(send, settings) {
             !types.includes(x.event.type)
           )
             return;
-          const p = present(x.event.type, x.data, settings());
-          if (!p || (p.key && seen.has(p.key))) return;
-          if (p.key) {
-            seen.add(p.key);
-            if (seen.size > 512) seen.delete(seen.values().next().value);
-          }
-          send(p);
+          const p = filter(x.event.type, x.data, settings());
+          if (p) send(p);
         } catch {
           s.close();
         }

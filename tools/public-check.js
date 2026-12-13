@@ -48,6 +48,9 @@ for (const file of [
   'stream/relay.js',
   'test/db.js',
   'package.json',
+  'eslint.config.js',
+  'FINAL_REPORT.md',
+  'MANUAL_STEPS.md',
 ])
   checks.push([file, true]);
 for (let i = 0; i < checks.length; i += 5) {

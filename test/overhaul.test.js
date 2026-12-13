@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { present, echo } from '../stream/chat.js';
+import { present, echo, chatFilter } from '../stream/chat.js';
 import { Cat, scene } from '../source/companion.js';
 import { fixture } from './db.js';
 import { api, site } from '../admin/v7.js';
@@ -32,6 +32,26 @@ test('Common Twitch account: normal owner chat survives, exact echo hidden once,
     assert.equal(p('Привет, чат!').name, 'Илья');
     assert.equal(p(reply), undefined);
     assert.equal(p(reply).uid, '42');
+    const filter = chatFilter();
+    const deliver = (messageId, text) =>
+      filter(
+        'ChatMessage',
+        { ...data, broadcaster: { login: 'kriptonIlya36' }, messageId, text },
+        {},
+        (s) => echo(s, dir, t + 3),
+      );
+    const a = 'Ссылка на сектор',
+      b = 'Результат команды';
+    writeFileSync(
+      file,
+      [a, b].map((x) => t + ' ' + createHash('sha256').update(x).digest('hex')).join('\r\n'),
+    );
+    assert.equal(deliver('reply-a', a), undefined);
+    assert.equal(deliver('reply-b', b), undefined);
+    assert.equal(deliver('reply-a', a), undefined);
+    assert.equal(deliver('owner-a', a).owner, true);
+    assert.equal(deliver('owner-a', a), undefined);
+    assert.equal(deliver('owner-b', 'Привет!').owner, true);
     assert.deepEqual(p('Kappa 😃 <svg/onload=x>').parts[0], ['25', 'Kappa']);
     assert.equal(p('!кот'), undefined);
     assert.equal(present('Whisper', data), undefined);

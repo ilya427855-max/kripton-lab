@@ -22,7 +22,7 @@ const dir = join(process.env.APPDATA, 'obs-studio', 'basic', 'scenes');
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
 assert.equal(files.length, 1);
 const scene = read(join(dir, files[0]));
-let expected = ['all', 'chat', 'starting.png', 'brb.png', 'ending.png'];
+let expected = ['all', 'chat', 'scene/starting.png', 'scene/brb.png', 'scene/ending.png'];
 for (const route of expected)
   assert.equal(
     scene.sources.filter(
@@ -32,7 +32,14 @@ for (const route of expected)
   );
 assert.equal(
   scene.sources.filter(
-    (s) => s.name === 'Уведы донаты' && new URL(s.settings.url).host === 'widgets.donatty.com',
+    (s) =>
+      s.name === 'Уведы донаты' &&
+      new URL(s.settings.url).host === 'widgets.donatty.com' &&
+      /^\/donations\/?$/.test(new URL(s.settings.url).pathname) &&
+      s.settings.reroute_audio &&
+      !s.muted &&
+      s.settings.css.replaceAll('\r\n', '\n') ===
+        fs.readFileSync('stream/donatty.css', 'utf8').replaceAll('\r\n', '\n'),
   ).length,
   1,
 );

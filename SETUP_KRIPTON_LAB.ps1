@@ -33,7 +33,7 @@ if($Backup -or $PrepareOBS -or $StageBot){
  Copy-Item -LiteralPath "$(Split-Path $Bot -Parent)/data" -Destination "$dest/bot" -Recurse
  Invoke-LabStep {git bundle create "$dest/release.bundle" HEAD}
  if($Backup){
- Invoke-LabStep {& .\node_modules\.bin\wrangler.cmd d1 export kripton-lab-admin --remote --config admin/wrangler.toml --output "$dest/d1.sql"}
+ Invoke-LabStep {& .\node_modules\.bin\wrangler.cmd d1 export kripton-lab-admin --remote --config admin/wrangler.toml --output "$dest/d1.sql" *> $null}
  Invoke-LabStep {node tools/rehearse.js "$dest/d1.sql"}
  }
  $hashes=Get-ChildItem $dest -File -Recurse | Get-FileHash

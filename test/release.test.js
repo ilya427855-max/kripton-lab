@@ -61,3 +61,34 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
   assert.deepEqual(await cmd('!версия', 0), {});
   assert.equal((await one(db, 'SELECT rev FROM v7_wallet')).rev, 0);
 });
+
+test('Owner can document a confirmed uncertain delivery exactly once, with no wallet changes or replay', async () => {
+  const DB = fixture(),
+    env = { DB, TWITCH_OWNER_ID: '9' };
+  DB.db.exec(
+    "INSERT INTO v7_outbox(id,pid,kind,cost,status) VALUES('paid',1,'alarm',2,'uncertain'),('free',NULL,'alarm',0,'uncertain')",
+  );
+  const request = {
+    op: 'confirmDelivery',
+    id: 'paid',
+    confirm: 'paid',
+    evidence: 'Observed from start until end',
+  };
+  const act = (body = request, actor = '9') => control(env, actor, body, 1797010000);
+  await assert.rejects(act(request, '1'), /ROLE/);
+  await assert.rejects(act({ ...request, confirm: null }));
+  await assert.rejects(act({ ...request, evidence: '' }));
+  await assert.rejects(act({ ...request, id: 'free', confirm: 'free' }), /STATE/);
+  await act();
+  await assert.rejects(act(), /STATE/);
+  await assert.rejects(act({ op: 'refund', id: 'paid' }), /STATE/);
+  assert.equal(
+    (await one(DB, "SELECT status FROM v7_outbox WHERE id='paid'")).status,
+    'owner_confirmed',
+  );
+  assert.equal(
+    (await one(DB, "SELECT count(*) n FROM v7_audit WHERE action='confirmDelivery'")).n,
+    1,
+  );
+  assert.equal((await one(DB, 'SELECT rev FROM v7_wallet')).rev, 0);
+});

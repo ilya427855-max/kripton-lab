@@ -34,7 +34,7 @@ export async function report(db, t) {
     event: await currentEvent(db, t),
     pending: await rows(
       db,
-      "SELECT id,kind,status,at,(pid IS NULL AND cost=0) preview FROM v7_outbox WHERE status NOT IN ('delivered','refunded','preview_unconfirmed') ORDER BY seq DESC LIMIT 30",
+      "SELECT id,kind,status,at,cost,duration,(pid IS NULL AND cost=0) preview FROM v7_outbox WHERE status NOT IN ('delivered','refunded','preview_unconfirmed','owner_confirmed') ORDER BY (status='uncertain') DESC,seq DESC LIMIT 30",
     ),
   };
 }
@@ -246,6 +246,21 @@ export async function control(env, actor, b, t) {
       s("UPDATE v7_outbox SET status='preview_unconfirmed' WHERE " + condition, b.id),
     );
     detail = b.id;
+  } else if (op === 'confirmDelivery') {
+    check(
+      typeof b.id === 'string' &&
+        b.confirm === b.id &&
+        typeof b.evidence === 'string' &&
+        b.evidence.trim().length >= 12 &&
+        b.evidence.length <= 200,
+    );
+    const condition = "id=? AND pid IS NOT NULL AND status='uncertain'";
+    check(await one(db, 'SELECT 1 FROM v7_outbox WHERE ' + condition, b.id), 'STATE', 409);
+    batch.push(
+      guard(db, 'EXISTS(SELECT 1 FROM v7_outbox WHERE ' + condition + ')', b.id),
+      s("UPDATE v7_outbox SET status='owner_confirmed' WHERE " + condition, b.id),
+    );
+    detail = JSON.stringify({ id: b.id, evidence: b.evidence.trim() });
   } else if (op === 'refund') {
     check(r === 'owner', 'ROLE', 403);
     const q = await one(

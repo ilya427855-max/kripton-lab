@@ -69,7 +69,15 @@ public class CPHInline
             Directory.CreateDirectory(dir);
             using(var alg=SHA256.Create()){
                 var sum=BitConverter.ToString(alg.ComputeHash(Encoding.UTF8.GetBytes(reply.Trim().Normalize(NormalizationForm.FormKC)))).Replace("-","").ToLowerInvariant();
-                lock(Gate) File.WriteAllText(Path.Combine(dir,"echo-"+(Seconds()%24)+".txt"),Seconds()+" "+sum, new UTF8Encoding(false));
+
+                lock(Gate) {
+                    long t=Seconds();
+                    string file=Path.Combine(dir,"echo-"+(t%24)+".txt");
+                    string prefix=t+" ";
+                    string old=File.Exists(file)?File.ReadAllText(file):"";
+                    if (!old.StartsWith(prefix,StringComparison.Ordinal) || old.Length>4096) old="";
+                    File.WriteAllText(file,old+prefix+sum+Environment.NewLine,new UTF8Encoding(false));
+                }
             }
         } catch {CPH.LogWarn("KR36 echo tracking unavailable");}
     }

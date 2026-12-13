@@ -254,15 +254,29 @@ async function route(req, env, u, t, admin) {
     check(role(env, uid) === 'owner', 'ROLE', 403);
     check(false, 'METHOD', 405);
   }
-  const w = await wallet(db, uid);
   if (p === '/v7/me' && m === 'GET') {
-    const c = await config(db);
+    // One consistent read after authentication and rate limiting. No cross-user cache.
+    const w = await one(
+      db,
+      `
+      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,
+        json_extract(c.body,'$.timezone') AS timezone,
+        NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
+        (SELECT json_group_array(json_object('name',name,'at',at))
+          FROM v7_grant WHERE pid=w.pid) AS dates,
+        (SELECT json_group_array(json_object('day',day,'season',season,'body',body))
+          FROM (SELECT day,season,body FROM v7_archive WHERE pid=w.pid ORDER BY day DESC LIMIT 30)) AS recent
+      FROM kr36_v4_profiles p JOIN v7_wallet w ON w.pid=p.profile_id
+      JOIN v7_control ctl ON ctl.id=1 JOIN v7_config c ON c.v=ctl.v
+      WHERE p.twitch_id=?`,
+      uid,
+    );
     return {
       login: user.login,
       avatar: user.avatar,
       role: role(env, uid),
-      onboarding: !!w && !(await one(db, 'SELECT 1 FROM kr36_visits WHERE uid=?', uid)),
-      dates: w ? await rows(db, 'SELECT name,at FROM v7_grant WHERE pid=?', w.pid) : [],
+      onboarding: !!w?.onboarding,
+      dates: w ? JSON.parse(w.dates) : [],
       profile: w
         ? {
             xp: w.xp,
@@ -271,18 +285,13 @@ async function route(req, env, u, t, admin) {
             rep: w.rep,
             banned: w.banned,
             level: level(w.life),
-            ...daily(w, c, t),
+            ...daily(w, { timezone: w.timezone }, t),
           }
         : null,
-      recent: w
-        ? await rows(
-            db,
-            'SELECT day,season,body FROM v7_archive WHERE pid=? ORDER BY day DESC LIMIT 30',
-            w.pid,
-          )
-        : [],
+      recent: w ? JSON.parse(w.recent) : [],
     };
   }
+  const w = await wallet(db, uid);
   check(w, 'UNLINKED', 403);
   if (p === '/v7/onboarding' && m === 'POST') {
     check(['completed', 'skipped'].includes(b.result) && Object.keys(b).length === 1);

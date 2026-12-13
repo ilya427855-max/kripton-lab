@@ -6,6 +6,7 @@ exclude:
   - tools
   - test
   - test-results
+  - eslint.config.js
   - node_modules
   - "*.ps1"
   - "*.cmd"

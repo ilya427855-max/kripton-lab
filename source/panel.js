@@ -96,14 +96,51 @@ export function panel(parent, api) {
       add('h4', 'Проверка OBS без списаний', content);
       for (const e of c.effects) button(e.name, () => call('preview', { effect: e.id }));
       for (const q of x.pending)
-        if (q.status === 'uncertain' && x.role === 'owner')
-          button(
-            (q.preview ? 'Закрыть неподтверждённый предпросмотр · ' : 'Возврат · ') +
-              q.kind +
-              ' · ' +
-              q.id,
-            () => call(q.preview ? 'closePreview' : 'refund', { id: q.id }),
+        if (q.status === 'uncertain' && x.role === 'owner') {
+          const when = new Date(q.at * 1000).toLocaleString('ru-RU');
+          const label =
+            (c.effects.find((e) => e.id === q.kind)?.name || q.kind) +
+            ' · ' +
+            when +
+            ' · ' +
+            q.duration +
+            ' с · ' +
+            q.cost +
+            ' Kr-36';
+          add('p', label, content);
+          if (q.preview) {
+            button('Закрыть неподтверждённый предпросмотр', async () => {
+              await call('closePreview', { id: q.id });
+              await refresh();
+            });
+            continue;
+          }
+          const evidence = field(
+            'Основание подтверждения полного показа, без ссылок и личных данных',
           );
+          evidence.maxLength = 200;
+          button('Подтвердить полный показ', async () => {
+            if (evidence.value.trim().length < 12)
+              throw Error(
+                'Укажи, по чему проверен полный показ. Если доказательств нет, оставь вопрос открытым.',
+              );
+            if (!window.confirm('Проверен весь показ ' + label + '? Возврата не будет.')) return;
+            await call('confirmDelivery', {
+              id: q.id,
+              confirm: q.id,
+              evidence: evidence.value.trim(),
+            });
+            await refresh();
+          });
+          button('Возврат', async () => {
+            if (
+              !window.confirm('Подтверждаешь отсутствие полного показа и возврат за ' + label + '?')
+            )
+              return;
+            await call('refund', { id: q.id });
+            await refresh();
+          });
+        }
     }
     const target = field('Ник или ID'),
       viewer = add('div', '', content);

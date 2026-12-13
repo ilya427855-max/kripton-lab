@@ -33,6 +33,7 @@ async function call(data) {
 }
 const ack = (ack, e) => call({ ack, id: e.id, lease: e.lease });
 const files = {
+  '/scene.css': ['scene.css', 'text/css'],
   '/cards.js': ['cards.js', 'text/javascript'],
   '/overlay.js': ['presentation.js', 'text/javascript'],
   '/overlay.css': ['presentation.css', 'text/css'],
@@ -96,6 +97,11 @@ function handler(req, res) {
         online: online(),
         release: '7.1.0',
         chat: chat.ready,
+        chatEnabled: enabled && settings.chatEnabled === true,
+        echoFilter: enabled && settings.bots === false,
+        alertsEnabled: enabled && settings.alerts === true,
+        soundEnabled: enabled && !settings.mute && settings.volume > 0 && settings.catVolume > 0,
+        busy: !!running,
         audio: audio(),
         connected: now() - last < 20,
         channels: [...clients.keys()],
@@ -121,6 +127,16 @@ function handler(req, res) {
       }
     });
     return;
+  }
+
+  // Use our own document instead of Chromium's inline image viewer under strict CSP.
+  if (/^\/scene\/(starting|ending|brb)\.png$/.test(path)) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.end(
+      '<!doctype html><html lang="ru"><link rel="stylesheet" href="/scene.css"><img alt="" src="' +
+        path.slice(6) +
+        '"></html>',
+    );
   }
   let entry =
     path === '/chat' || channels.includes(path.slice(1))

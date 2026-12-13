@@ -19,7 +19,7 @@ Invoke-LabStep {npm.cmd run build}
 $dest="$Lab/Backups/deploy-$(Get-Date -Format yyyyMMdd-HHmmss)"
 New-LabDirectory $dest
 $cli='.\node_modules\.bin\wrangler.cmd'
-Invoke-LabStep {& $cli d1 export kripton-lab-admin --remote --config admin/wrangler.toml --output "$dest/d1.sql"}
+Invoke-LabStep {& $cli d1 export kripton-lab-admin --remote --config admin/wrangler.toml --output "$dest/d1.sql" *> $null}
 Invoke-LabStep {node tools/rehearse.js "$dest/d1.sql"}
 Invoke-LabStep {& $cli d1 migrations apply kripton-lab-admin --config admin/wrangler.toml --remote}
 Invoke-LabStep {& $cli deploy --config admin/wrangler.toml --keep-vars --tag $sha}

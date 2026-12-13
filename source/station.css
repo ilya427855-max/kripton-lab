@@ -333,6 +333,9 @@ footer {
   #nest {
     grid-column: span 2;
   }
+  .mast .userbar #oauth {
+    white-space: nowrap;
+  }
   #nest #pet {
     flex-direction: row;
   }
@@ -379,8 +382,9 @@ footer {
   .mast .userbar {
     gap: 0;
     justify-content: space-between;
-    flex: 1;
-    min-width: 215px;
+    min-width: 213px;
+    flex-wrap: nowrap;
+    flex: 0 1 252px;
   }
   #oauth {
     font-size: 12px;
@@ -442,4 +446,26 @@ footer {
 }
 .mast .brand i {
   display: none;
+}
+
+@media (max-width: 445px) {
+  .mast .brand {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .mast .userbar #oauth {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .mast .userbar {
+    flex: 1 1 238px;
+  }
+}
+@media (max-width: 379px) {
+  .mast .brand {
+    margin: auto;
+  }
+  .mast .userbar {
+    flex: 1 1 100%;
+  }
 }

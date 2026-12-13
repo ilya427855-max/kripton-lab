@@ -17,7 +17,11 @@ const mf = new Miniflare(
     modules: true,
     script: result.outputFiles[0].text,
     d1Databases: ['DB'],
-    bindings: { ADMIN_ORIGIN: base, TWITCH_OWNER_ID: '9', V7_CUTOVER: 'approved' },
+    bindings: {
+      ADMIN_ORIGIN: base,
+      TWITCH_OWNER_ID: '9',
+      V7_CUTOVER: 'approved',
+    },
     compatibilityDate: '2026-12-01',
   }),
 );
@@ -38,6 +42,10 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
         .map((q) => db.prepare(q)),
     );
   await exec(legacy);
+  await exec(
+    "WITH RECURSIVE n(i) AS (SELECT 101 UNION ALL SELECT i+1 FROM n WHERE i<200) INSERT INTO kr36_v4_profiles SELECT i,CAST(i AS TEXT),'load'||i,'load'||i,3,'','',2,1 FROM n;\nINSERT INTO kr36_v4_balances SELECT profile_id,500,10,0 FROM kr36_v4_profiles WHERE profile_id>100;",
+  );
+
   await exec(schema);
   await exec(schema);
   const c = structuredClone(defaults);
@@ -65,12 +73,12 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
   assert(session);
   assert.equal((await exchange()).status, 401);
 
-  const request = async (path, b) => {
+  const request = async (path, b, auth = session) => {
     const r = await mf.dispatchFetch(base + path, {
       method: b ? 'POST' : 'GET',
       headers: {
         Origin: 'https://ilya427855-max.github.io',
-        Authorization: 'Bearer ' + session,
+        Authorization: 'Bearer ' + auth,
         'Content-Type': 'application/json',
       },
       body: b ? JSON.stringify(b) : undefined,
@@ -85,12 +93,41 @@ INSERT INTO kr36_v4_balances VALUES(1,500,10,0);`;
     kind: 'settings',
     arg: { hud: true, risk: true, public: false, specialty: 'Инженер' },
   });
+  const users = Array.from({ length: 100 }, () => crypto.randomUUID() + crypto.randomUUID());
+  await db.batch(
+    await Promise.all(
+      users.map(async (key, i) =>
+        db
+          .prepare("INSERT INTO v7_sessions VALUES(?,?,?,unixepoch()+300,'')")
+          .bind(await hash(key), String(101 + i), 'load' + (101 + i)),
+      ),
+    ),
+  );
+  for (const clients of [10, 50, 100]) {
+    const times = await Promise.all(
+      Array.from({ length: clients }, async (_, i) => {
+        const t = performance.now();
+        assert.equal((await request('/v7/me', null, users[i])).profile.xp, 500);
+        return performance.now() - t;
+      }),
+    );
+    times.sort((a, b) => a - b);
+    console.log(
+      'Miniflare /v7/me clients',
+      clients,
+      'p95 ms',
+      times[Math.ceil(clients * 0.95) - 1].toFixed(1),
+    );
+  }
   const id = crypto.randomUUID();
   const results = await Promise.all(
     Array.from({ length: 50 }, () => request('/v7/action', { id, kind: 'capsule' })),
   );
   assert.equal(new Set(results.map((x) => x.xp)).size, 1);
-  assert.equal((await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='capsule'").first()).n, 1);
+  assert.equal(
+    (await db.prepare("SELECT count(*) n FROM v7_ledger WHERE kind='capsule'").first()).n,
+    1,
+  );
   assert.equal(await db.prepare('SELECT * FROM v7_drift').first(), null);
   console.log(
     'Miniflare worker + D1: double migration, private session, opt-in, 50 concurrent HTTP retries, 1 receipt, zero drift',

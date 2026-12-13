@@ -33,6 +33,25 @@ function position(item, x, y, scale) {
   item.scale = { x: (scale * 4) / 3, y: (scale * 4) / 3 };
   item.scale_rel = { x: (scale * 1080) / item.scale_ref.y, y: (scale * 1080) / item.scale_ref.y };
 }
+
+const donationWidget = process.env.KR36_DONATION_WIDGET;
+if (donationWidget) {
+  let endpoint;
+  try {
+    endpoint = new URL(donationWidget);
+  } catch {
+    throw Error('Invalid widget');
+  }
+  assert(
+    endpoint.origin === 'https://widgets.donatty.com' &&
+      !endpoint.username &&
+      !endpoint.password &&
+      /^\/donations\/?$/.test(endpoint.pathname) &&
+      endpoint.search.length > 12 &&
+      !endpoint.hash,
+    'Expected the direct donation widget',
+  );
+}
 function prepare(scene, bot) {
   const host = 'http://127.0.0.1:17336/';
   const changes = [
@@ -55,7 +74,8 @@ function prepare(scene, bot) {
         ),
       );
     Object.assign(s.settings, {
-      url: host + route,
+      url: host + (route.endsWith('.png') ? 'scene/' : '') + route,
+      css: '',
       is_local_file: false,
       local_file: '',
       width: route === 'chat' ? 450 : 1920,
@@ -69,6 +89,11 @@ function prepare(scene, bot) {
   }
   const donate = source(scene, 'Уведы донаты');
   assert.equal(new URL(donate.settings.url).origin, 'https://widgets.donatty.com');
+  if (donationWidget) donate.settings.url = donationWidget;
+  assert(
+    /^\/donations\/?$/.test(new URL(donate.settings.url).pathname),
+    'Select the direct New Donation widget before installation',
+  );
   donate.settings.css = readFileSync('stream/donatty.css', 'utf8');
   donate.settings.reroute_audio = true;
   donate.monitoring_type = 0;
@@ -122,10 +147,15 @@ if (mode === 'stage') {
   assert.equal(result.bot.actions.length, oldBot.actions.length);
   assert.equal(result.scene.sources.length, oldScene.sources.length);
   for (const x of ['Уведы донаты', 'Сбор средств'])
-    assert(source(result.scene, x).settings.url === source(oldScene, x).settings.url);
+    assert(
+      source(result.scene, x).settings.url ===
+        (x === 'Уведы донаты' && donationWidget
+          ? donationWidget
+          : source(oldScene, x).settings.url),
+    );
   save(plan, result);
   console.log(
-    'Staged twice, stable IDs, no duplicated action, finance URLs unchanged, scene count',
+    'Staged twice, stable IDs, no duplicated action, fundraising and donation routes verified, scene count',
     result.scene.sources.filter((s) => s.id === 'scene').length,
   );
 } else if (mode === 'install' || mode === 'restore') {
