@@ -4,7 +4,7 @@ const site = 'https://ilya427855-max.github.io/kripton-lab/';
 const urls = [
   'index.html',
   'source/station.js',
-  'source/art.json',
+  'source/art-manifest.txt',
   'source/modules.png',
   'source/glyphs.svg',
   'source/climate.js',
@@ -51,7 +51,7 @@ for (const file of [
   'tools/verify.js',
   'stream/relay.js',
   'test/db.js',
-  'package.json',
+  'source/art.json','package.json',
   'eslint.config.js',
   'FINAL_REPORT.md',
   'MANUAL_STEPS.md',
