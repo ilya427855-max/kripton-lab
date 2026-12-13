@@ -32,7 +32,7 @@ test('privacy, bot loop, HUD, bounded rate and delivery', async () => {
       event: crypto.randomUUID(),
     };
   await beat(db, 'bot', t);
-  await beat(db, 'obs', t);
+  await beat(db,'twitch',t,JSON.stringify({verified:true,live:true}));await beat(db,'obs',t);
   assert.deepEqual(await chat(env, { ...b, uid: '88', event: crypto.randomUUID() }, t, c), {});
   await chat(env, b, t, c);
   await assert.rejects(chat(env, { ...b, event: crypto.randomUUID() }, t + 1, c), /LIMIT/);

@@ -68,6 +68,72 @@ export function panel(parent, api) {
       content,
     );
     button('Обновить', refresh);
+    const rx = add('details', '', content);
+    add('summary', 'Реактор', rx);
+    const area = add('div', '', rx);
+    async function load() {
+      const { stats, policy, runs } = await call('reactor');
+      area.replaceChildren();
+      add(
+        'p',
+        stats
+          .map((x) => x.status + ' · ' + x.games + ' игр · ' + x.players + ' игроков')
+          .join(' / ') || 'Пока нет попыток',
+        area,
+      );
+      const reason = add('input', '', area);
+      reason.placeholder = 'Причина изменения';
+      const change = async (data) => {
+        await call('reactor', { ...data, reason: reason.value, rev: policy.rev });
+        await load();
+      };
+      const values = { ...policy };
+      for (const [k, name] of Object.entries({
+        enabled: 'Рейтинговый доступ',
+        rewards: 'Награды',
+        collective: 'Общее ядро',
+        cosmetic: 'Оболочки',
+        alerts: 'Карточки эфира',
+        m0: 'Штатный',
+        m1: 'Форсаж',
+        m2: 'Критический',
+      })) {
+        const l = add('label', name, area),
+          i = add('input', '', l);
+        i.type = 'checkbox';
+        const bit = k.length === 2 ? 1 << Number(k[1]) : 0;
+        i.checked = bit ? !!(values.modes & bit) : !!values[k];
+        i.onchange = () => {
+          if (bit) values.modes ^= bit;
+          else values[k] = Number(i.checked);
+        };
+      }
+      button('Сохранить правила доступа', () => change({ ...values, action: 'policy' }), area);
+      for (const x of runs) {
+        const row = add(
+          'p',
+          new Date(x.at * 1000).toLocaleString() +
+            ' · ' +
+            x.status +
+            ' · ' +
+            x.score +
+            ' / ×' +
+            x.combo,
+          area,
+        );
+        if (x.status !== 'practice')
+          for (const action of ['valid', 'excluded'])
+            if (x.status !== action)
+              button(
+                action === 'valid' ? 'Восстановить зачёт' : 'Исключить',
+                () => change({ id: x.id, action }),
+                row,
+              );
+      }
+    }
+    rx.ontoggle = () => {
+      if (rx.open) load().catch((e) => (status.textContent = e.message));
+    };
     if (x.role !== 'reader') {
       for (const [op, text] of Object.entries({
         safe: 'Безопасный режим',

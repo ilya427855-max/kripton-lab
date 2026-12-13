@@ -4,6 +4,9 @@ const site = 'https://ilya427855-max.github.io/kripton-lab/';
 const urls = [
   'index.html',
   'source/station.js',
+  'source/reactor.js',
+  'source/core.js',
+  'source/reactor.css',
   'source/art-manifest.txt',
   'source/modules.png',
   'source/glyphs.svg',
@@ -45,13 +48,17 @@ async function compare(path, privateFile = false) {
 const checks = urls.map((path) => [path, false]);
 for (const file of [
   'admin/worker.js',
+  'extension/panel.html',
+  'KRIPTON_LAB_FINAL_REPORT.md',
+  'KRIPTON_LAB_COMPLETE_REACTOR_SITE.md',
   'docs/RELEASE_STATUS.md',
   'PROGRESS.md',
   'KRIPTON_LAB_GAME_PORTAL.md',
   'tools/verify.js',
   'stream/relay.js',
   'test/db.js',
-  'source/art.json','package.json',
+  'source/art.json',
+  'package.json',
   'eslint.config.js',
   'FINAL_REPORT.md',
   'MANUAL_STEPS.md',

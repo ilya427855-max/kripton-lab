@@ -1,3 +1,5 @@
+import { care, puzzle } from './care.js';
+import { expand, goals, reactorBadges } from './atelier.js';
 import {
   defaults,
   badges,
@@ -65,6 +67,10 @@ export function daily(w, c, t) {
     accidents: 0,
     materials: 0,
     inventory: {},
+    parts: [0, 0, 0, 0],
+    look: {},
+    pins: [],
+    favorites: [],
     pets: 0,
     events: 0,
     seasons: [],
@@ -88,7 +94,7 @@ export function daily(w, c, t) {
 export const wallet = (db, uid) =>
   one(
     db,
-    'SELECT w.*,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,p.twitch_login login FROM v7_wallet w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',
+    'SELECT w.*,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,p.twitch_login login FROM kr36_players w JOIN kr36_v4_profiles p ON w.pid=p.profile_id WHERE p.twitch_id=?',
     uid,
   );
 export async function currentEvent(db, t) {
@@ -132,7 +138,7 @@ export async function currentEvent(db, t) {
           e.id,
         )
       : [];
-  return { ...e, ...rule, votes };
+  return { ...e, ...rule, votes, ...([1, 4].includes(e.kind) ? { question: puzzle(e)[0] } : {}) };
 }
 export async function health(db, t) {
   const h = Object.fromEntries(
@@ -175,7 +181,18 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     const pid = w.pid,
       refund = kind === 'refund',
       admin = kind === 'adjust',
-      personal = ['settings', 'privacy', 'pause', 'specialty', 'wear'].includes(kind);
+      personal = [
+        'skin',
+        'pin',
+        'favorite',
+        'exchange',
+        'resetLook',
+        'settings',
+        'privacy',
+        'pause',
+        'specialty',
+        'wear',
+      ].includes(kind);
     check(!c.frozen, 'DRIFT', 503);
     check(
       refund ||
@@ -192,7 +209,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       news = [],
       notify = (type, value) => news.push({ type, value }),
       s = (q, ...a) => sql(db, q, ...a);
-    let cost = 0,
+    let run,
+      cost = 0,
       payout = 0,
       dk = 0,
       dl = 0,
@@ -208,6 +226,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       payout += xp;
       rep++;
       d.materials += index < 4 ? 1 : 3;
+      d.parts[index % 4]++;
       give((d.completed || 0) % 12);
       d.completed = (d.completed || 0) + 1;
     }
@@ -233,31 +252,151 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         if (d.days % 3 === 0) dk++;
         award(0, 5);
       }
-      if (!day.lastSample || t - day.lastSample >= 1200) {
+      if (!day.lastSample || t - day.lastSample >= care.sampleSeconds) {
         day.windows = Math.min(3, (day.windows || 0) + 1);
         day.lastSample = t;
       }
     } else if (kind === 'pet') {
       flag('pet');
-      check(day.pet < 3 && t >= (d.nextPet || 0), 'COOLDOWN', 429);
-      d.nextPet = t + 1800;
+      check(day.pet < care.pet && t >= (d.nextPet || 0), 'COOLDOWN', 429);
+      d.nextPet = t + care.petSeconds;
       d.pets++;
       if (!day.pet) {
         d.trust = Math.min(100, d.trust + 2);
         week.pet++;
       }
       day.pet++;
-      payout += 4;
+      payout += care.xp;
       award(3, 5);
       if (d.trust >= 60 && !day.bonus) {
         day.bonus = true;
         payout += 10;
       }
+    } else if (kind === 'skin') {
+      d.reactor ??= {};
+      d.reactor.skin = arg;
+    } else if (kind === 'reactor') {
+      const { result: r, seq, session, policy, cal, previous, place } = arg;
+      const profile = (d.reactor ??= {});
+      const today = profile.day === cal.day ? profile.today : { points: 0, xp: 0 };
+      const bonus = r.challenge && !today.daily && r.max >= 5 ? 4 : 0;
+      const points = policy.rewards
+        ? Math.min(30 - today.points, Math.min(6, Math.floor(r.hits / 3)) + bonus)
+        : 0;
+      payout = policy.rewards && r.hits >= 5 && today.xp < 5 ? 1 : 0;
+      if (bonus && points) today.daily = true;
+      today.points += points;
+      today.xp += payout;
+      profile.today = today;
+      profile.day = cal.day;
+      profile.points = (profile.points || 0) + points;
+      profile.games = (profile.games || 0) + 1;
+      profile.best = Math.max(profile.best || 0, r.score);
+      if (profile.week !== cal.week) {
+        profile.week = cal.week;
+        profile.energy = 0;
+      }
+      const energy = policy.collective ? Math.min(60 - profile.energy, r.hits, 12) : 0;
+      profile.energy += energy;
+      d.maxCombo = Math.max(d.maxCombo || 0, r.max);
+      const isRecord = r.score > (previous || 0);
+      const stats = await one(
+        db,
+        "SELECT (SELECT max(score) FROM rx_runs WHERE status='valid' AND rules=2 AND mode=? AND challenge=?) high,(SELECT coalesce(sum(energy),0) FROM rx_runs WHERE week=? AND status='valid') total",
+        r.mode,
+        r.challenge,
+        cal.week,
+      );
+      const absolute = r.score > (stats.high || 0),
+        won = stats.total < 360 && stats.total + energy >= 360;
+      label = (isRecord ? 'Личный рекорд · ' : '') + r.score + ' очков';
+      const badges = [
+        [r.longest >= 6, 'Идеальный оператор'],
+        [r.hits >= 10 && !r.peak, 'Абсолютный ноль'],
+        [previous && isRecord, 'Охотник за рекордами'],
+        [r.mode === 1 && r.max >= 20, 'Мастер форсажа'],
+        [r.mode === 2 && r.max >= 15, 'Повелитель критического ядра'],
+        [bonus, 'Исследователь аномалий'],
+        [r.cooled && r.max === 36, 'За гранью льда'],
+      ];
+      if (c.flags.achievements && policy.rewards)
+        for (const [yes, name] of badges)
+          if (yes && !d.grants.includes(name)) {
+            d.grants.push(name);
+            notify('badge', name);
+            extra.push(s('INSERT INTO v7_grant VALUES(?,?,?)', pid, name, t));
+          }
+      if (isRecord || bonus) notify('reactor', label);
+      run = { ...r, previous, previousPlace: place, xp: payout, points, energy, bonuses: news };
+      extra.push(
+        guard(
+          db,
+          "EXISTS(SELECT 1 FROM rx_sessions WHERE id=? AND pid=? AND seq=? AND status='active') AND EXISTS(SELECT 1 FROM rx_policy WHERE rev=? AND enabled=1)",
+          session,
+          pid,
+          seq,
+          policy.rev,
+        ),
+        s("UPDATE rx_sessions SET status='finished' WHERE id=?", session),
+        s(
+          'INSERT INTO rx_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          session,
+          pid,
+          r.mode,
+          2,
+          r.challenge,
+          cal.season,
+          cal.week,
+          cal.day,
+          r.score,
+          r.max,
+          r.perfect,
+          r.elapsed,
+          energy,
+          'valid',
+          t,
+          JSON.stringify(run),
+        ),
+      );
+      if (
+        policy.alerts &&
+        c.flags.overlay &&
+        c.overlay.hud &&
+        !c.overlay.pause &&
+        d.settings.hud &&
+        d.settings.public &&
+        d.settings.stats &&
+        (won || absolute || (isRecord && r.max >= 10) || r.max >= 50)
+      ) {
+        const event = won
+          ? 'Общее ядро заряжено'
+          : absolute
+            ? 'Новый лидер реактора'
+            : r.max >= 50
+              ? 'Редкая серия'
+              : 'Личный рекорд';
+        extra.push(
+          s(
+            "INSERT INTO v7_heartbeat SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM v7_heartbeat WHERE name LIKE 'hud:%:reactor' AND at>?) AND (SELECT count(*) FROM v7_heartbeat WHERE name LIKE 'hud:%' AND at>?)<6 ON CONFLICT(name) DO UPDATE SET at=excluded.at,detail=excluded.detail",
+            'hud:' + uid + ':reactor',
+            t,
+            JSON.stringify({
+              title: event,
+              name: w.login,
+              text: label,
+              progress: Math.min(1, (stats.total + energy) / 360),
+            }),
+            t - 30,
+            t - 30,
+          ),
+        );
+      }
     } else if (kind === 'sample') {
       flag('sample');
       check(day.sample < (day.windows || 0), 'NO_SAMPLE', 409);
       day.sample++;
-      payout += 4;
+      d.parts[2]++;
+      payout += care.xp;
       award(1, 5);
     } else if (kind === 'capsule' || kind === 'experiment') {
       flag(kind);
@@ -290,6 +429,43 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     } else if (kind === 'specialty') {
       check(specialties.includes(arg));
       d.settings.specialty = arg;
+    } else if (kind === 'exchange') {
+      check(int(arg, 0, 3) && d.materials >= 2, 'MATERIALS', 409);
+      d.materials -= 2;
+      d.parts[arg]++;
+    } else if (kind === 'resetLook') {
+      d.look = {};
+      d.ornament = null;
+      d.badge = d.title = '';
+    } else if (kind === 'favorite' || kind === 'pin') {
+      const pin = kind === 'pin',
+        a = pin ? d.pins : d.favorites;
+      check(
+        pin
+          ? [...d.grants, ...(d.legacy || [])].includes(arg)
+          : int(arg, 0, 39) && d.inventory[arg] > 0,
+        'LOCKED',
+        403,
+      );
+      if (a.includes(arg)) a.splice(a.indexOf(arg), 1);
+      else {
+        check(a.length < (pin ? 3 : 40), 'FULL', 409);
+        a.push(arg);
+      }
+    } else if (
+      kind === 'wear' &&
+      typeof arg?.slot === 'string' &&
+      expand(c).catalog.some((x) => x.slot === arg.slot)
+    ) {
+      check(
+        arg.value === null ||
+          (int(arg.value, 30, 39) &&
+            expand(c).catalog[arg.value]?.slot === arg.slot &&
+            d.inventory[arg.value] > 0),
+        'LOCKED',
+        403,
+      );
+      d.look[arg.slot] = arg.value;
     } else if (kind === 'wear' && arg?.slot === 'ornament') {
       check(
         arg.value === null ||
@@ -353,11 +529,15 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         check(arg?.version === c.v, 'STALE', 409);
         arg = arg.item;
       }
-      check(int(arg, 0, 29));
+      check(int(arg, 0, 39));
       if (kind === 'craft') {
-        const r = c.recipes.find((x) => x.item === arg);
+        const r = expand(c).recipes.find((x) => x.item === arg);
         check(r && d.materials >= r.materials, 'MATERIALS', 409);
         check((d.inventory[arg] || 0) < 999, 'FULL', 409);
+        if (r.units) {
+          check(d.parts[r.part] >= r.units, 'MATERIALS', 409);
+          d.parts[r.part] -= r.units;
+        }
         d.materials -= r.materials;
         give(arg);
         week.craft++;
@@ -373,9 +553,9 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       const choice = String(arg.choice ?? '');
       check(
         e.kind === 1
-          ? choice === '36'
+          ? choice === puzzle(e)[1]
           : e.kind === 4
-            ? choice === 'ядро'
+            ? choice === puzzle(e)[1]
             : e.kind === 2
               ? ['север', 'юг'].includes(choice)
               : !choice,
@@ -409,6 +589,8 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       if (d.lastEvent !== e.id) {
         d.lastEvent = e.id;
         week.event++;
+        day.eventCount = (day.eventCount || 0) + 1;
+        d.parts[3]++;
         d.events++;
         rep++;
         const xp = Math.min(100 - day.event, e.reward);
@@ -424,7 +606,19 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       const e = c.effects.find((x) => x.id === arg);
       check(e?.enabled && !c.overlay.pause, 'DISABLED', 409);
       const h = await health(db, t);
-      check(h.obs && h.bot && h.queue < 12, 'OFFLINE', 409);
+      const channel = await one(
+        db,
+        "SELECT 1 ok FROM v7_heartbeat WHERE name='twitch' AND at>? AND json_extract(detail,'$.verified')=1 AND json_extract(detail,'$.live')=1",
+        t - 420,
+      );
+      extra.push(
+        guard(
+          db,
+          "EXISTS(SELECT 1 FROM v7_heartbeat WHERE name='twitch' AND at>? AND json_extract(detail,'$.verified')=1 AND json_extract(detail,'$.live')=1)",
+          t - 420,
+        ),
+      );
+      check(channel && h.obs && h.bot && h.queue < 12, 'OFFLINE', 409);
       dk = -e.price_kr36;
       label = e.name;
       check(
@@ -486,6 +680,33 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       label = arg.reason;
     } else check(false);
     if (!refund && !admin && !personal) {
+      if (['chat', 'sample', 'pet', 'craft', 'contribute'].includes(kind) && c.flags.quest) {
+        if (d.activeSeason !== c.season) {
+          d.activeSeason = c.season;
+          d.seasonActions = 0;
+        }
+        d.seasonActions++;
+        goals(d, c).forEach((g, i) => {
+          if (g.done || g.progress < g.need) return;
+          [day, week, d][i].mission = g.id;
+          d.parts[i]++;
+          notify('quest', g.name);
+          d.completed = (d.completed || 0) + 1;
+        });
+      }
+      if (['craft', 'contribute', 'pet', 'sample', 'chat'].includes(kind)) {
+        d.sets ??= [];
+        for (const set of new Set(expand(c).catalog.map((x) => x.set))) {
+          if (
+            !d.sets.includes(set) &&
+            expand(c).catalog.every((x, i) => x.set !== set || d.inventory[i] > 0)
+          ) {
+            d.sets.push(set);
+            d.parts[3]++;
+            notify('quest', 'Набор «' + set + '» · аномальный образец');
+          }
+        }
+      }
       if (week.chat >= 3) award(4, 0);
       if (week.pet >= 3) award(5, 0);
       if (week.event >= 2) award(6, 0);
@@ -510,8 +731,10 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
         level: level(life),
         seasons: d.seasons.length,
       };
-      const added = badges
-        .filter((b) => values[b.key] >= b.n && !d.grants.includes(b.name))
+      const added = [...badges, ...(kind === 'reactor' && !arg.policy.rewards ? [] : reactorBadges)]
+        .filter(
+          (b) => values[b.key] >= b.n && !d.grants.includes(b.name) && !d.legacy?.includes(b.name),
+        )
         .map((b) => b.name);
       d.grants.push(...added);
       for (const name of added) notify('badge', name);
@@ -528,6 +751,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     if (level(life) > level(w.life)) notify('level', level(life));
     if (w.inherited) extra.push(s('UPDATE kr36_portal SET inherited=0 WHERE pid=?', pid));
     const r = {
+      ...(run ? { run } : {}),
       news,
       id,
       kind,

@@ -890,3 +890,55 @@ main#main {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
 }
+
+.showcase {
+  display: grid;
+  place-items: center;
+  min-height: 190px;
+  overflow: hidden;
+  position: relative;
+  background: radial-gradient(ellipse, #0a4972, transparent 70%);
+  color: #73d8fc;
+}
+.showcase span {
+  position: absolute;
+  opacity: 0;
+  font-size: 23px;
+}
+.demo0,
+.demo6 {
+  color: #fb88dc;
+}
+.demo3 {
+  color: #ff6e50;
+}
+.demo1 {
+  color: #80ffc3;
+}
+.demo7 {
+  color: gold;
+}
+.compact-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.compact-profile img {
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 520px) {
+  .mast .userbar {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    margin-left: auto;
+  }
+  .userbar #balance {
+    grid-column: 1/-1;
+    text-align: right;
+  }
+  .mast .userbar #oauth {
+    grid-column: auto;
+  }
+}

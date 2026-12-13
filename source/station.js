@@ -9,7 +9,7 @@ const delivery = {
   leased: 'Ожидает показа',
 };
 import { mount } from './companion.js';
-import { weather, prefs, play, save } from './climate.js';
+import { weather, prefs, play, save, silence } from './climate.js';
 const origin = 'https://kripton-lab-admin.ilya427855.workers.dev';
 const $ = (id) => document.getElementById(id);
 document.addEventListener('sector:wear', (e) => submit('wear', e.detail));
@@ -30,7 +30,7 @@ const errors = {
   NO_SAMPLE: 'Чтобы получить образец, прояви активность в чате',
   CLOCK: 'Проверь время на устройстве и обнови данные.',
   AUTH: 'Войди через Twitch повторно',
-  OPT_IN: 'Личная пауза включена. Управление в справке.',
+  OPT_IN: 'Участие ограничено в настройках профиля.',
   STALE: 'Условия изменились. Обнови данные перед подтверждением.',
   FULL: 'Достигнут предел экземпляров.',
   READ_ONLY: 'Доступен только просмотр',
@@ -39,8 +39,8 @@ const errors = {
   ANSWER: 'Проверь ответ',
   LIMIT: 'Слишком много запросов. Подожди минуту',
   INACTIVE: 'Событие завершено',
-  UNLINKED: 'Профиль ожидает привязки владельцем',
-  DISABLED: 'Функция отключена владельцем',
+  UNLINKED: 'Завершаем настройку профиля. Если это надолго, напиши kriptonilya36 в Twitch.',
+  DISABLED: 'Временно недоступно',
   MATERIALS: 'Не хватает материалов',
 };
 function el(parent, tag, text, cls = '') {
@@ -317,7 +317,12 @@ async function submit(kind, arg = null, retry = false) {
 }
 function receipt(r) {
   const name = {
-    pause: 'Личная пауза',
+    reactor: 'Реактор',
+    exchange: 'Обмен',
+    pin: 'Витрина',
+    favorite: 'Избранное',
+    resetLook: 'Смена образа',
+    pause: 'Ограничение участия',
     privacy: 'Публичность',
     specialty: 'Специальность',
     wear: 'Гардероб',
@@ -347,9 +352,26 @@ function receipt(r) {
     .filter(Boolean)
     .join(' · ');
 }
+let kindFilter = '';
 async function history() {
   const h = reset('history'),
     filter = el(h, 'input');
+  const kind = select(h, 'Операции', [
+    'Все',
+    'Синтез',
+    'Капсула',
+    'Эксперимент',
+    'Реактор',
+    'Заказы',
+    'Возвраты',
+  ]);
+  const keys = ['', 'craft', 'capsule', 'experiment', 'reactor', 'buy', 'refund'];
+  kind.selectedIndex = keys.indexOf(kindFilter);
+  kind.onchange = () => {
+    kindFilter = keys[kind.selectedIndex];
+    offset = 0;
+    history().catch(() => notice('Журнал недоступен'));
+  };
   filter.type = 'date';
   filter.setAttribute('aria-label', 'Операции с даты');
   if (from) filter.value = new Date(from * 1000).toISOString().slice(0, 10);
@@ -358,7 +380,7 @@ async function history() {
     offset = 0;
     history().catch(() => notice('Журнал недоступен'));
   };
-  const data = await api('history?offset=' + offset + '&from=' + from);
+  const data = await api('history?offset=' + offset + '&from=' + from + '&kind=' + kindFilter);
   for (const r of data.items) {
     if (r.id && r.id.endsWith(':' + lastAction?.id)) {
       lastAction = null;
@@ -427,12 +449,7 @@ function eventCard(a, disabled) {
       );
       let choice;
       if ([1, 4].includes(e.kind)) {
-        p(
-          a,
-          e.kind === 1
-            ? 'Сигнал 6 × 6. Введи число.'
-            : 'Образец в центре реактора. Четыре буквы, первая Я.',
-        );
+        p(a, e.question);
         choice = el(a, 'input');
         choice.setAttribute('aria-label', 'Ответ');
       }
@@ -474,6 +491,8 @@ function art(a, id, name) {
   const img = el(a, 'img', undefined, 'emblem');
   img.alt = name;
   img.loading = 'lazy';
+  if (Number(id) >= 30) id = [0, 5, 3, 24, 6, 21, 15, 18, 22, 1][Number(id) - 30];
+  if (String(id).startsWith('badge-') && Number(String(id).slice(6)) >= 82) id = 7;
   img.src = new URL('./glyphs.svg#i' + id, import.meta.url).href;
   return img;
 }
@@ -506,15 +525,19 @@ function animateResult(r) {
     document.documentElement.dataset.calm === 'true'
   )
     return;
+  const burst = el(b, 'span', '✧', 'burst ' + r.kind);
   const a = b.animate(
     [
       { opacity: 0.65, transform: 'translateY(8px)' },
       { opacity: 1, transform: 'none' },
     ],
-    750,
+    1800,
   );
   const skip = btn(b, 'Пропустить анимацию', () => a.finish());
-  a.onfinish = () => skip.remove();
+  a.onfinish = () => {
+    skip.remove();
+    burst.remove();
+  };
 }
 function reason(w, k) {
   if (!connected || !c.enabled || w?.banned) return errors.READ_ONLY;
@@ -547,8 +570,10 @@ function odds(a, w, k, action) {
   const risk = 'Максимальная потеря · ' + loss + ' XP. Участие добровольное.';
   p(box, risk);
   const why = reason(w, k);
+  if (w?.[k] > status.time) timer(box, w[k]);
+  link(box, 'history', 'Последние результаты →');
   if (why) p(box, why);
-  if (w && !w.settings.risk) link(box, 'help', 'Управление паузой');
+  if (w && !w.settings.risk) link(box, 'settings', 'Настройки профиля');
   btn(box, 'Правила и вероятности', () => {
     const d = detail('Правила и вероятности');
     p(d, info);
@@ -576,16 +601,37 @@ function odds(a, w, k, action) {
   );
 }
 function equip(a, w, i) {
-  const active = w.ornament === i;
+  const slot = c.catalog[i].slot || 'ornament';
+  const active = (slot === 'ornament' ? w.ornament : w.look[slot]) === i;
   btn(
     a,
     active ? 'Снять украшение' : 'Применить к профилю',
-    () => submit('wear', { slot: 'ornament', value: active ? null : i }),
+    () => submit('wear', { slot, value: active ? null : i }),
     !connected || !c.enabled || w.banned,
   );
 }
 function craft(a, w) {
   const b = group(a, 'Мои материалы · ' + w.materials);
+  p(
+    b,
+    'Компоненты дают задания, события и образцы. Можно обменять два материала на один компонент.',
+  );
+  c.parts.forEach((name, i) => {
+    const row = group(b, name + ' · ' + w.parts[i]);
+    btn(
+      row,
+      'Обменять 2 материала',
+      () => {
+        const d = detail(name);
+        p(d, 'Списать два материала и получить один компонент?');
+        btn(d, 'Обменять', () => {
+          d.close();
+          submit('exchange', i);
+        });
+      },
+      w.materials < 2 || !connected,
+    );
+  });
   art(b, 7, 'Материал');
   p(b, 'Собирай материалы → выбирай чертёж → создавай предмет');
   btn(b, 'Где получить материалы?', () => p(detail('Материалы'), sources));
@@ -596,15 +642,18 @@ function craft(a, w) {
   const grid = el(a, 'div', undefined, 'shelf');
   function draw() {
     grid.replaceChildren();
-    for (const { item: i, materials: n } of c.recipes) {
+    for (const { item: i, materials: n, part, units } of c.recipes) {
       const x = c.catalog[i],
         count = w.inventory[i] || 0,
-        ok = w.materials >= n && count < 999 && connected && c.enabled && !w.banned;
-      if (![true, ok, w.materials < n, count > 0][filter.selectedIndex]) continue;
+        missing = units && w.parts[part] < units,
+        ok = !missing && w.materials >= n && count < 999 && connected && c.enabled && !w.banned;
+      if (![true, ok, missing || w.materials < n, count > 0][filter.selectedIndex]) continue;
       const card = group(grid, x.name);
       art(card, i, x.name);
       el(card, 'small', rarity[x.rarity] + ' · знак профиля', 'grade ' + x.rarity);
-      p(card, 'Материалы · ' + w.materials + ' / ' + n + ' · в коллекции ' + count);
+      p(card, 'Необходимо ' + n + ' материалов · в наличии ' + w.materials);
+      p(card, 'Экземпляров · ' + count);
+      if (units) p(card, c.parts[part] + ' · ' + w.parts[part] + ' / ' + units);
       meter(card, w.materials, n);
       btn(
         card,
@@ -613,11 +662,18 @@ function craft(a, w) {
           const d = detail(x.name);
           art(d, i, x.name);
           p(d, x.description + ' · украшение профиля. На награды не влияет.');
-          p(d, 'Материалы · ' + w.materials + ' / ' + n + '. Будет добавлен 1 экземпляр.');
+          p(
+            d,
+            'Цена · ' +
+              n +
+              ' материалов' +
+              (units ? ' + ' + c.parts[part] + ' × ' + units : '') +
+              '. Будет добавлен 1 экземпляр.',
+          );
           if (ok)
             btn(
               d,
-              'Создать за ' + n + ' мат.',
+              'Создать за ' + n + ' материалов',
               () => {
                 d.close();
                 submit('craft', { item: i, version: c.recipeVersion });
@@ -631,8 +687,10 @@ function craft(a, w) {
               count >= 999
                 ? errors.FULL
                 : w.materials < n
-                  ? 'Не хватает ' + (n - w.materials) + ' мат.'
-                  : errors.READ_ONLY,
+                  ? 'Не хватает ' + (n - w.materials) + ' материалов'
+                  : missing
+                    ? 'Не хватает компонента · ' + c.parts[part]
+                    : errors.READ_ONLY,
             );
         },
         false,
@@ -664,7 +722,45 @@ function shop(a, w, action) {
     p(card, effects[i]);
     btn(card, 'Предпросмотр', () => {
       const d = detail(x.name);
-      const icon = art(d, id, x.name);
+      const stage = el(d, 'div', '', 'showcase demo' + i);
+      const icon = art(stage, id, x.name);
+      if (document.documentElement.dataset.calm !== 'true') {
+        for (let j = 0; j < 16; j++) {
+          const spark = el(stage, 'span', ['♡', '❧', '◉', '⚠', '∿', '❄', '✴', '36'][i]);
+          const u = (j * Math.PI) / 8,
+            r = 65 + 25 * (j % 3);
+          spark.animate(
+            [
+              { transform: 'translate(0,0) scale(.3)', opacity: 0 },
+              { opacity: 0.95, offset: 0.3 },
+              {
+                transform:
+                  'translate(' +
+                  Math.cos(u) * r +
+                  'px,' +
+                  (i === 5 ? 90 : Math.sin(u) * r) +
+                  'px) rotate(' +
+                  j * 24 +
+                  'deg)',
+                opacity: 0,
+              },
+            ],
+            { duration: 1100 + i * 100, delay: j * 55, iterations: 2 },
+          );
+        }
+      }
+
+      icon.classList.add('preview', 'fx' + i);
+      const stop = () => {
+        silence();
+        stage.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+        stage.remove();
+        icon.getAnimations().forEach((a) => a.cancel());
+        icon.classList.remove('preview');
+      };
+      d.addEventListener('close', stop, { once: true });
+      btn(d, 'Остановить', stop);
+      play(i === 4 ? 'chime' : i === 0 ? 'purr' : 'glass');
       p(d, effects[i] + ' · ' + x.duration_seconds + ' с. Только на этом экране.');
       if (document.documentElement.dataset.calm !== 'true')
         icon.animate(
@@ -680,14 +776,15 @@ function shop(a, w, action) {
     const reason =
       !c.shopOnline || !x.enabled || !c.flags.shop || !c.flags.overlay
         ? 'Отключено'
-        : !status.effectsAvailable
+        : !status.effectsAvailable || !status.twitch?.verified || !status.twitch.live
           ? errors.OFFLINE
           : next > status.time
             ? 'Перерыв ' + (next - status.time) + ' с'
             : w?.kr < x.price_kr36
               ? errors.BALANCE
               : '';
-    if (reason) p(card, reason);
+    if (reason)
+      next > status.time && reason.startsWith('Перерыв') ? timer(card, next) : p(card, reason);
     action(card, 'buy', 'Заказать · ' + x.price_kr36 + ' Kr-36', x.id, !!reason);
   }
 }
@@ -702,9 +799,29 @@ function face(a, user) {
     i.src = user.avatar;
   }
 }
+function styling(b, w) {
+  const look = w.look || w.appearance || {};
+  for (const [slot, i] of Object.entries(look))
+    if (Number.isInteger(i)) {
+      b.dataset[slot] = String(i);
+      if (['mark', 'signature', 'artifact'].includes(slot))
+        el(b, 'strong', ' ✧ ' + c.catalog[i].name);
+    }
+  for (const pin of w.pins || []) el(b, 'small', ' ◆ ' + pin);
+}
+function extraWardrobe(q, w) {
+  for (const [i, x] of c.catalog.entries())
+    if (x.slot && w.inventory[i]) {
+      const card = group(q, x.name);
+      art(card, i, x.name);
+      equip(card, w, i);
+    }
+  btn(q, 'Снять всё', () => submit('resetLook'));
+}
 function portrait(a, w) {
   const b = group(a);
   b.className = 'passport';
+  styling(b, w);
   if (w.ornament != null) {
     b.dataset.trim = w.ornament;
     art(b, w.ornament, c.catalog[w.ornament].name);
@@ -721,6 +838,8 @@ function rankView(a, compact = false) {
     'Достижения',
     'Уникальные предметы',
     'Репутация',
+    'Активность за месяц',
+    'Активность за квартал',
   ];
   let page = 1,
     serial = 0,
@@ -753,8 +872,11 @@ function rankView(a, compact = false) {
     el(list, 'p', 'Загружаем места…', 'loading');
     const idx = field?.selectedIndex || 0,
       q = search?.value.trim().replace(/^@/, '') || '';
-    params.set('metric', ['life', 'life', 'xp', 'kr', 'achievements', 'collection', 'rep'][idx]);
-    if (idx === 1) params.set('period', 'week');
+    params.set(
+      'metric',
+      ['life', 'life', 'xp', 'kr', 'achievements', 'collection', 'rep', 'life', 'life'][idx],
+    );
+    if ([1, 7, 8].includes(idx)) params.set('period', { 1: 'week', 7: 'month', 8: 'season' }[idx]);
     else params.delete('period');
     params.set('page', page);
     params.set('q', q);
@@ -827,6 +949,16 @@ async function publicCard(a) {
     if (!x.login) throw Error();
     loading.remove();
     const card = portrait(a, x);
+    p(card, [x.title, x.badge].filter(Boolean).join(' · '));
+    if (x.favorites?.length)
+      p(
+        card,
+        'Избранное · ' +
+          x.favorites
+            .map((i) => c.catalog[i]?.name)
+            .filter(Boolean)
+            .join(' · '),
+      );
     face(card, x);
     el(card, 'h3', '@' + x.login);
     if (x.level) p(card, 'Уровень ' + x.level + ' · ' + x.life + ' XP накоплено');
@@ -863,6 +995,7 @@ function eventSummary(a, w) {
 function home(w, catbox) {
   const board = reset('dashboard');
   document.querySelector('.hero').hidden = !!w;
+  reactorCard(board, w);
   const fast = reset('fast', 'Эксперимент');
   link(fast, 'experiment', 'Изучить условия →');
   link(fast, 'craft', 'Чертежи синтеза →');
@@ -888,7 +1021,13 @@ function home(w, catbox) {
     );
     if (w.level < 100)
       meter(card, w.life - c.levels[w.level - 1], c.levels[w.level] - c.levels[w.level - 1]);
-    switcher(card, { capsule: 'Капсула', experiment: 'Эксперимент', cat: 'Кот', craft: 'Синтез' });
+    switcher(card, {
+      capsule: 'Капсула',
+      experiment: 'Эксперимент',
+      cat: 'Кот',
+      craft: 'Синтез',
+      reactor: 'Реактор',
+    });
     const g = el(board, 'div', undefined, 'shelf');
     const e = group(g, 'Событие');
     eventSummary(e, w);
@@ -903,6 +1042,28 @@ function home(w, catbox) {
       meter(b, task.progress, task.need);
     } else p(b, 'Все задания выполнены.');
     link(b, 'quests', 'К заданиям →');
+    const milestone = group(g, 'Ближайшее достижение');
+    const stats = { ...w, items: Object.keys(w.inventory).length, seasons: w.seasons.length };
+    const target = c.badges
+      .filter((x) => !w.grants.includes(x.name) && !w.legacy?.includes(x.name))
+      .sort((a, b) => (stats[b.key] || 0) / b.n - (stats[a.key] || 0) / a.n)[0];
+    if (target) {
+      p(milestone, target.title + ' · ' + (stats[target.key] || 0) + ' / ' + target.n);
+      meter(milestone, stats[target.key] || 0, target.n);
+    } else p(milestone, 'Все открыты');
+    link(milestone, 'achievements', 'К достижениям →');
+    const attempts = group(g, 'Сегодня');
+    for (const k of ['capsule', 'experiment']) {
+      link(
+        attempts,
+        k,
+        (k === 'capsule' ? 'Капсула' : 'Эксперимент') +
+          ' · осталось ' +
+          Math.max(0, c[k].daily_cap - w.day[k]),
+      );
+      p(attempts, reason(w, k) || 'Доступно');
+      if (w[k] > status.time) timer(attempts, w[k]);
+    }
     const recent = group(g, 'Новые открытия');
     const latest =
       messages?.items.filter((x) => ['badge', 'item', 'craft'].includes(x.type)).slice(0, 3) || [];
@@ -914,6 +1075,7 @@ function home(w, catbox) {
           'Здесь появятся первые находки.',
       );
     link(recent, 'collection', 'Моя коллекция →');
+    if (messages?.items.length) link(recent, 'inbox', 'Уведомления →');
   }
   rankView(group(board, 'Топ по накопленному опыту'), true);
 }
@@ -940,6 +1102,8 @@ function stamp(t) {
 function message(x) {
   const v = x.value;
   switch (x.type) {
+    case 'reactor':
+      return ['Реактор · ' + v, 'reactor/history'];
     case 'badge':
       return ['Достижение · ' + v, 'achievements'];
     case 'level':
@@ -967,12 +1131,29 @@ function inboxView(a) {
   if (items.some((x) => !x.read))
     btn(a, 'Прочитать все', async () => {
       try {
-        messages = await api('inbox', { ids: items.map((x) => x.id) });
+        messages = await api('inbox?before=' + (messages.before || ''), {
+          ids: items.map((x) => x.id),
+        });
         render();
       } catch {
         notice('Не удалось сохранить прочтение.');
       }
     });
+
+  if (messages.next != null)
+    btn(a, 'Архив уведомлений', async (e) => {
+      const more = e.currentTarget;
+      more.disabled = true;
+      try {
+        const old = await api('inbox?before=' + messages.next);
+        messages = old;
+        render();
+      } catch {
+        more.disabled = false;
+        notice('Не удалось открыть архив.');
+      }
+    });
+  if (messages.before) btn(a, 'К последним', () => refresh());
   for (const x of items) {
     const [name, k] = message(x);
     const b = group(a);
@@ -991,7 +1172,7 @@ const go = (x) => {
   date = (t) =>
     t
       ? new Date(t * 1000).toLocaleDateString('ru-RU', { timeZone: c.timezone })
-      : 'Дата не записана';
+      : 'Архив · дата неизвестна';
 const tabs = {
   profile: 'Обзор',
   achievements: 'Достижения',
@@ -1000,6 +1181,7 @@ const tabs = {
   history: 'История',
 };
 const routes = {
+  reactor: 'Реактор',
   ...tabs,
   top: 'Топ',
   inbox: 'Уведомления',
@@ -1069,6 +1251,22 @@ function select(a, name, values) {
 function library(a, w, action, collection) {
   const owned = Object.values(w.inventory).filter((v) => v > 0),
     legacy = [...new Set(w.legacy || [])];
+  if (collection) {
+    const details = el(a, 'details');
+    el(details, 'summary', 'Наборы · за каждый полный набор один аномальный образец');
+    for (const set of new Set(c.catalog.map((x) => x.set))) {
+      const entries = c.catalog.map((x, i) => (x.set === set ? i : -1)).filter((i) => i >= 0);
+      p(
+        details,
+        set +
+          ' · ' +
+          entries.filter((i) => w.inventory[i]).length +
+          ' / ' +
+          entries.length +
+          ((w.sets || []).includes(set) ? ' · получено' : ''),
+      );
+    }
+  }
   const awards = [
     ...c.badges,
     ...legacy
@@ -1101,6 +1299,9 @@ function library(a, w, action, collection) {
     collection ? x.set : x.key === 'archive' ? 'Архив' : x.name.split(' · ')[0];
   const filter = select(controls, 'Статус', ['Все', 'Полученные', 'В процессе']),
     section = select(controls, 'Категория', ['Все категории', ...new Set(records.map(category))]),
+    grade = collection
+      ? select(controls, 'Редкость', ['Любая', ...Object.values(rarity), 'Избранное'])
+      : null,
     sort = select(controls, 'Порядок', ['По порядку', 'По названию', 'Сначала полученные']);
   const grid = el(a, 'div', undefined, 'shelf');
   function draw() {
@@ -1116,9 +1317,16 @@ function library(a, w, action, collection) {
     if (sort.selectedIndex === 2) list.sort((a, b) => b.n - a.n);
     for (const { x, i, n } of list) {
       const secret = collection && !n && x.origin === 'Секретный сектор',
-        name = secret ? 'Неизвестный образец' : x.name;
+        name = secret ? 'Неизвестный образец' : x.title || x.name;
       if (
-        !name.toLowerCase().includes(search.value.toLowerCase()) ||
+        grade?.selectedIndex &&
+        (grade.value === 'Избранное' ? !w.favorites.includes(i) : rarity[x.rarity] !== grade.value)
+      )
+        continue;
+      if (
+        !(name + ' ' + (!secret ? x.name : ''))
+          .toLowerCase()
+          .includes(search.value.toLowerCase()) ||
         (section.selectedIndex && category(x) !== section.value) ||
         (filter.selectedIndex === 1 && !n) ||
         (filter.selectedIndex === 2 && n)
@@ -1151,7 +1359,12 @@ function library(a, w, action, collection) {
           card.querySelector('small').className = 'grade ' + x.rarity;
           p(card, x.description);
         }
-        if (n) p(card, date(w.received?.[i]));
+        if (n) {
+          p(card, date(w.received?.[i]));
+          btn(card, w.favorites.includes(i) ? '★ Убрать' : '☆ В избранное', () =>
+            submit('favorite', i),
+          );
+        }
         const recipe = c.recipes.find((r) => r.item === i);
         if (recipe) {
           link(card, 'craft', 'К чертежам →');
@@ -1159,8 +1372,16 @@ function library(a, w, action, collection) {
         }
         if (n > 1) action(card, 'recycle', '1 копия → 1 материал', i);
       } else {
+        if (n)
+          btn(
+            card,
+            w.pins.includes(x.name) ? 'Открепить' : 'Закрепить',
+            () => submit('pin', x.name),
+            w.pins.length >= 3 && !w.pins.includes(x.name),
+          );
         const series = c.badges.filter((y) => y.key === x.key);
         const goal = {
+          maxCombo: 'Комбо в реакторе',
           days: 'Активных дней',
           trust: 'Доверие кота',
           items: 'Разных предметов',
@@ -1188,15 +1409,35 @@ function library(a, w, action, collection) {
                   : 'Обычная'),
           );
         } else p(card, 'Ранее открытое достижение');
-        p(card, n ? 'Получено · ' + date(me.dates.find((y) => y.name === name)?.at) : 'В процессе');
+        p(
+          card,
+          n ? 'Получено · ' + date(me.dates.find((y) => y.name === x.name)?.at) : 'В процессе',
+        );
       }
     }
     if (!grid.childElementCount) p(grid, 'По этим условиям ничего не найдено.');
   }
+  if (grade) grade.onchange = draw;
   search.oninput = filter.onchange = section.onchange = sort.onchange = draw;
   draw();
 }
 function tasks(a, w) {
+  const extra = group(a, 'Дополнительные задания');
+  w.missions?.forEach((x, i) => {
+    p(
+      extra,
+      ['День', 'Неделя', 'Сезон'][i] +
+        ' · ' +
+        x.name +
+        ' · ' +
+        x.progress +
+        ' / ' +
+        x.need +
+        ' · ' +
+        (x.done ? 'Получено' : c.parts[i]),
+    );
+    meter(extra, x.progress, x.need);
+  });
   p(
     a,
     'Награды приходят автоматически. Смена завершается в полночь, неделя — в понедельник. Часовой пояс ' +
@@ -1299,15 +1540,14 @@ function tour(first = false) {
   if (!d.open) d.showModal();
 }
 function help(a) {
-  if (me?.profile) {
-    const b = group(a, 'Личная пауза');
-    p(b, 'Приостанавливает только капсулы и эксперименты на сайте и в чате.');
-    btn(b, me.profile.settings.risk ? 'Взять паузу' : 'Возобновить участие', () =>
-      submit('pause', !!me.profile.settings.risk),
-    );
-  }
+  p(a, 'Траты XP не снижают уровень. Для игры в реакторе не нужно тратить XP или Kr-36.');
+  link(a, 'reactor', 'Игра и правила реактора →');
   link(a, 'lab', 'Правила и вероятности в лаборатории →');
   link(a, 'settings', 'Управление публичностью →');
+  p(
+    a,
+    'Смена — игровой день. Участие в чате приносит XP и один Kr-36 за каждый третий активный день.',
+  );
   const info = group(a, 'Команды Twitch');
   for (const [k, v] of Object.entries({
     сайт: 'Ссылка на лабораторию',
@@ -1374,13 +1614,16 @@ function help(a) {
 let turn = 0,
   seenTour = false;
 function render() {
+  disposeCore?.();
+  disposeCore = null;
+  $('pet').classList.toggle('moon', !!me?.profile?.look?.pillow);
   $('nest').append($('pet'));
   reset('dashboard');
   const k = route(),
     a = reset('page'),
     w = me?.profile,
     key = ++turn,
-    lab = ['lab', 'capsule', 'experiment', 'cat', 'craft'].includes(k);
+    lab = ['lab', 'capsule', 'experiment', 'cat', 'craft', 'reactor'].includes(k);
   const disabled = !connected || !c.enabled || !!(token && (!w || w.banned));
   function action(box, kind, label, arg = null, off = false) {
     btn(
@@ -1388,19 +1631,39 @@ function render() {
       token ? label : 'Войти · ' + label,
       () => {
         if (!token) return login();
-        if (
-          ['capsule', 'experiment', 'recycle', 'craft', 'buy'].includes(kind) &&
-          !confirm(
-            (kind === 'craft' || kind === 'recycle'
-              ? c.catalog[arg].name + ' · '
-              : kind === 'buy'
-                ? c.effects.find((x) => x.id === arg)?.name + ' · '
-                : '') +
-              label +
-              '?',
-          )
-        )
+        if (['capsule', 'experiment', 'recycle', 'craft', 'buy'].includes(kind)) {
+          const d = detail(label);
+          if (c[kind]?.outcomes) {
+            p(d, 'Цена ' + c[kind].cost_xp + ' XP · в наличии ' + w.xp + ' XP');
+            for (const x of c[kind].outcomes)
+              p(
+                d,
+                x.name +
+                  ' · ' +
+                  x.weight_bps / 100 +
+                  '% · итог ' +
+                  (x.payout_xp - c[kind].cost_xp) +
+                  ' XP',
+              );
+          } else
+            p(
+              d,
+              kind === 'buy'
+                ? c.effects.find((x) => x.id === arg).name + ' · в наличии ' + w.kr + ' Kr-36'
+                : c.catalog[arg].name,
+            );
+          btn(
+            d,
+            'Подтвердить',
+            () => {
+              d.close();
+              submit(kind, arg);
+            },
+            false,
+            'primary',
+          );
           return;
+        }
         submit(kind, arg);
       },
       disabled || !!(token && off),
@@ -1411,26 +1674,41 @@ function render() {
   a.hidden = k === 'home';
   $('pet').hidden = k !== 'home' && k !== 'cat';
   for (const item of document.querySelectorAll('.mast nav a')) {
-    if (item.hash === '#' + (lab ? 'lab' : Object.hasOwn(tabs, k) ? 'profile' : k))
+    if (
+      item.hash ===
+      '#' +
+        (lab
+          ? 'lab'
+          : k === 'viewer'
+            ? 'top'
+            : Object.hasOwn(tabs, k) || ['inbox', 'settings', 'dress'].includes(k)
+              ? 'profile'
+              : k)
+    )
       item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
   $('oauth').textContent = me ? '' : 'Войти через Twitch';
   if (me) face($('oauth'), me);
   $('oauth').setAttribute('aria-label', me ? 'Мой профиль · ' + me.login : 'Войти через Twitch');
+
+  const unread = messages?.items.filter((x) => !x.read).length || 0;
+  $('bell').hidden = !me;
+  $('bell').setAttribute('aria-label', 'Уведомления · ' + unread);
+  $('bell').dataset.count = String(unread);
   $('bell').classList.toggle('unread', !!me && !!messages?.items.some((x) => !x.read));
   $('air').textContent =
     connected && status.twitch?.verified && typeof status.twitch.live === 'boolean'
       ? status.twitch.live
         ? '● В эфире'
-        : 'Эфир завершён'
-      : 'Статус недоступен';
+        : 'Не в эфире'
+      : 'Статус пока недоступен';
   $('balance').textContent = w ? w.xp + ' XP · ' + w.kr + ' Kr-36' : '';
   $('cta').textContent = w ? 'Мой профиль' : 'Войти через Twitch';
   $('cta').onclick = () => (w ? go('profile') : login());
   const catbox = reset('companion', 'Кот KR-36');
   $('capsule-section').hidden = !c.flags.capsule;
-  $('capsule-status-desc').textContent = 'Цена и шансы перед открытием';
+  $('capsule-status-desc').textContent = 'Исследуй энергетическое ядро';
   $('capsule-btn').textContent = 'К капсуле';
   $('capsule-btn').disabled = !connected;
   if (k === 'home') return home(w, catbox);
@@ -1447,16 +1725,27 @@ function render() {
       '← Назад',
     );
   el(a, 'h2', Object.hasOwn(tabs, k) ? 'Мой профиль' : routes[k]);
-  if (k === 'top') return rankView(a);
+  if (k === 'top') {
+    switcher(a, { top: 'Лаборатория', 'reactor/top': 'Реактор' });
+    return rankView(a);
+  }
+  if (k === 'reactor') return openCore(a, w);
   if (k === 'help') return help(a);
   if (k === 'viewer') return publicCard(a);
   if (lab) {
     if (k !== 'lab')
-      switcher(a, { capsule: 'Капсула', experiment: 'Эксперимент', cat: 'Кот', craft: 'Синтез' });
+      switcher(a, {
+        capsule: 'Капсула',
+        experiment: 'Эксперимент',
+        cat: 'Кот',
+        craft: 'Синтез',
+        reactor: 'Реактор',
+      });
     if (k === 'lab') {
+      reactorCard(a, w);
       const box = el(a, 'div', undefined, 'shelf modules');
       for (const [key, name, tag] of [
-        ['capsule', 'Капсула', 'Открыть капсулу дня'],
+        ['capsule', 'Капсула', 'Открыть капсулу'],
         ['experiment', 'Эксперимент', 'Исследовать образец'],
         ['cat', 'Кот', 'Погладить и изучить образцы'],
         ['craft', 'Синтез', 'Собрать предмет из материалов'],
@@ -1485,28 +1774,62 @@ function render() {
     }
     if (k === 'experiment' || k === 'capsule') return odds(a, w, k, action);
     if (k === 'cat') {
+      const pose = el(catbox, 'small');
+      pose.id = 'mood';
+      catMood();
+      if (w) {
+        meter(catbox, w.trust, 100);
+        p(catbox, 'Осталось поглаживаний · ' + Math.max(0, c.care.pet - w.day.pet));
+        link(catbox, 'history', 'Мои находки →');
+      }
+      p(
+        catbox,
+        'Образец появляется за активность в чате раз в ' +
+          c.care.sampleSeconds / 60 +
+          ' мин. За изучение и поглаживание — по ' +
+          c.care.xp +
+          ' XP. Игры с котом бесплатны.',
+      );
+      if (w?.nextPet > status.time) timer(catbox, w.nextPet);
       a.append($('pet'));
+      if (w?.look?.toy)
+        btn(catbox, 'Поиграть с клубком', () => {
+          cat.send('stretch');
+          const toy = art(catbox, 18, 'Клубок');
+          toy.animate(
+            [
+              { transform: 'translateX(-3rem)' },
+              { transform: 'rotate(270deg) translateY(-2rem)' },
+              { transform: 'translateX(3rem)' },
+            ],
+            1500,
+          ).onfinish = () => toy.remove();
+        });
       if (w)
         p(
           catbox,
           (w.trust >= 60 ? 'Кот доверяет тебе' : 'Кот присматривается') +
             ' · поглаживания ' +
             w.day.pet +
-            ' / 3 · интервал 30 мин' +
+            ' / ' +
+            c.care.pet +
+            ' · интервал ' +
+            c.care.petSeconds / 60 +
+            ' мин' +
             (w.nextPet > status.time ? ' · доступно с ' + stamp(w.nextPet) : ''),
         );
       p(
         catbox,
         w
           ? 'Доверие ' + w.trust + ' / 100 · Образцов ' + ((w.day.windows || 0) - w.day.sample)
-          : 'Новый образец за активность в чате раз в 20 минут.',
+          : 'Для начислений войди через Twitch.',
       );
       action(
         catbox,
         'pet',
         'Погладить',
         null,
-        !c.flags.pet || w?.day.pet >= 3 || w?.nextPet > status.time,
+        !c.flags.pet || w?.day.pet >= c.care.pet || w?.nextPet > status.time,
       );
       action(
         catbox,
@@ -1520,6 +1843,7 @@ function render() {
   }
   if (k === 'events') {
     el(a, 'h3', c.season);
+    if (status.event?.until > status.time) timer(a, status.event.until);
     const ev = group(a, 'Общее событие');
     if (status.event) art(ev, [7, 23, 24, 9, 11, 1, 17, 22][status.event.kind], status.event.name);
     eventCard(ev, disabled);
@@ -1562,6 +1886,25 @@ function render() {
       };
       l.append(label);
     }
+
+    for (const [field, label, max] of [
+      ['volume', 'Громкость', 0.4],
+      ['fx', 'Яркость эффектов', 1],
+    ]) {
+      const l = el(b, 'label', label),
+        i = el(l, 'input');
+      i.type = 'range';
+      i.min = '0';
+      i.max = String(max);
+      i.step = '.05';
+      i.value = String(prefs[field]);
+      i.oninput = () => {
+        prefs[field] = Number(i.value);
+        save();
+      };
+    }
+    if (w && !w.settings.risk)
+      btn(b, 'Восстановить доступ к платным попыткам', () => submit('pause', false));
     btn(b, 'Как это работает', () => tour());
     if (w) {
       const q = group(a, 'Публичный профиль и рейтинги');
@@ -1583,6 +1926,7 @@ function render() {
   }
   if (k === 'dress' && w) {
     const q = portrait(a, w);
+    extraWardrobe(q, w);
     const sp = select(q, 'Специальность', c.specialties);
     sp.value = w.settings.specialty;
     btn(q, 'Выбрать специальность', () => submit('specialty', sp.value));
@@ -1619,7 +1963,7 @@ function render() {
   }
   if (k === 'craft') return craft(a, w);
   if (k === 'inbox') return inboxView(a);
-  const summary = portrait(a, w);
+  const summary = k === 'profile' ? portrait(a, w) : el(a, 'div', '', 'compact-profile');
   if (me.avatar?.startsWith('https://static-cdn.jtvnw.net/')) {
     const img = el(summary, 'img');
     img.alt = '';
@@ -1635,19 +1979,39 @@ function render() {
       ' · Ур. ' +
       w.level,
   );
-  p(summary, [w.badge, w.title, w.settings.specialty].filter(Boolean).join(' · '));
-  el(summary, 'b', w.xp + ' XP доступно · ' + w.kr + ' Kr-36 · Репутация ' + w.rep);
-  if (w.level >= 100) p(summary, 'Максимальный уровень');
-  else {
-    meter(summary, w.life - c.levels[w.level - 1], c.levels[w.level] - c.levels[w.level - 1]);
-    p(
-      summary,
-      'До следующего уровня ' + (c.levels[w.level] - w.life) + ' XP. Траты не снижают уровень.',
-    );
-  }
-  p(summary, 'Накоплено ' + w.life + ' XP');
-  switcher(a, tabs);
   if (k === 'profile') {
+    p(summary, [w.badge, w.title, w.settings.specialty].filter(Boolean).join(' · '));
+    el(summary, 'b', w.xp + ' XP доступно · ' + w.kr + ' Kr-36 · Репутация ' + w.rep);
+    if (w.level >= 100) p(summary, 'Максимальный уровень');
+    else {
+      meter(summary, w.life - c.levels[w.level - 1], c.levels[w.level] - c.levels[w.level - 1]);
+      p(summary, 'До следующего уровня ' + (c.levels[w.level] - w.life) + ' XP');
+    }
+    p(summary, 'Накоплено ' + w.life + ' XP');
+  }
+  switcher(a, { ...tabs, dress: 'Гардероб' });
+  if (k === 'profile') {
+    reactorCard(a, w);
+    const progress = group(a, 'Мои результаты');
+    p(
+      progress,
+      'Мастерство реактора · ' +
+        Math.min(20, 1 + Math.floor((w.reactor?.points || 0) / 30)) +
+        ' · комбо ×' +
+        (w.maxCombo || 0),
+    );
+    for (const r of w.records || [])
+      p(progress, ['Штатный', 'Форсаж', 'Критический'][r.mode] + ' · ' + r.score + ' очков');
+    link(progress, 'reactor/history', 'История попыток →');
+    const rank = (k) => api('ranking?metric=life' + k).then((x) => x.mine);
+    Promise.all([rank(''), rank('&period=month')])
+      .then(([x, y]) => {
+        if (progress.isConnected && x && y)
+          p(progress, 'Общее место · ' + x.place + ' · за месяц активности +' + y.score + ' XP');
+      })
+      .catch(() => {
+        if (progress.isConnected) p(progress, 'Рейтинг пока недоступен');
+      });
     p(
       a,
       (w.legacyUnknown ? 'Не менее ' : '') +
@@ -1680,24 +2044,195 @@ function render() {
   } else if (k === 'quests') tasks(a, w);
   else library(a, w, action, k === 'collection');
 }
+let disposeCore,
+  poll,
+  failures = 0,
+  lastCatalog = 0,
+  expired = false;
+const views = new Map();
+function fields() {
+  return Array.from($('page').querySelectorAll('select,input[type=search]'));
+}
+function snapshot() {
+  return { y: scrollY, v: fields().map((x) => x.value) };
+}
+function recall(saved = views.get(location.hash)) {
+  if (!saved) return;
+  fields().forEach((x, i) => {
+    if (saved.v[i] != null && x.value !== saved.v[i]) {
+      x.value = saved.v[i];
+      if (x.type === 'search') x.oninput?.(new Event('input'));
+      else x.onchange?.(new Event('change'));
+    }
+  });
+  requestAnimationFrame(() => scrollTo(0, saved.y));
+}
+function preserve() {
+  const old = snapshot();
+  render();
+  recall(old);
+}
+function schedule(delay = 0) {
+  clearTimeout(poll);
+  if (document.hidden) return;
+  poll = setTimeout(
+    () => {
+      if (
+        busy ||
+        restoring ||
+        lastAction ||
+        document.querySelector('dialog[open]') ||
+        document.activeElement?.matches('input,select,textarea') ||
+        route() === 'reactor'
+      )
+        return schedule(8000);
+      refresh('', true);
+    },
+    delay || Math.min(180000, (token ? 30000 : 55000) * 2 ** failures) + Math.random() * 4000,
+  );
+}
+function timer(box, t) {
+  const node = el(box, 'small');
+  node.dataset.until = t;
+  tickTimers();
+}
+function catMood() {
+  const a = $('mood');
+  if (!a) return;
+  const phase = $('cat').dataset.phase || '';
+  a.textContent = /SLEEP/.test(phase)
+    ? 'Спит'
+    : /WAKE/.test(phase)
+      ? 'Просыпается'
+      : phase === 'IDLE'
+        ? 'Отдыхает'
+        : 'Играет';
+}
+function tickTimers() {
+  catMood();
+  if (document.hidden) return;
+  for (const x of document.querySelectorAll('[data-until]')) {
+    const value = Math.ceil(+x.dataset.until - (Date.now() + clockOffset) / 1000);
+    if (value <= 0) {
+      x.removeAttribute('data-until');
+      x.textContent = 'Обновляем…';
+      expired = true;
+      schedule(300);
+      continue;
+    }
+    x.textContent =
+      'Осталось ' +
+      [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':');
+  }
+}
+setInterval(tickTimers, 1000);
+document.addEventListener('visibilitychange', () => {
+  tickTimers();
+  schedule(400);
+});
+document.addEventListener(
+  'click',
+  (e) => {
+    if (e.target.closest('a[href^="#"]')) views.set(location.hash, snapshot());
+  },
+  true,
+);
+document.querySelector('.skip-link').onclick = (e) => {
+  e.preventDefault();
+  $('main').focus();
+};
+function reactorCard(a, w) {
+  const b = group(a, 'Реактор Kr-36');
+  b.classList.add('launch-core');
+  p(
+    b,
+    c.season +
+      ' · ' +
+      (w?.reactor?.best
+        ? 'Личный рекорд · ' + w.reactor.best + ' очков'
+        : 'Поймай луч в светлом секторе'),
+  );
+  link(b, 'reactor', 'Играть →');
+  link(b, 'reactor/daily', 'Аномалия дня');
+  link(b, 'reactor/top', 'Зачёт');
+}
+async function openCore(a, w) {
+  const key = turn;
+  try {
+    const { mountCore } = await import('./reactor.js');
+    if (key !== turn) return;
+    disposeCore = mountCore(a, {
+      call: (path, b) => api('reactor/' + path, b),
+      signed: !!w,
+      login,
+      tab: location.hash.split('/')[1],
+      settings: prefs,
+      save,
+      updated: () => {
+        expired = true;
+      },
+      navigate: (t) => go('reactor/' + t),
+    });
+  } catch {
+    p(a, 'Нет связи с реактором.');
+    btn(a, 'Повторить', render);
+  }
+}
+
 let messages,
   request = 0;
-async function refresh(msg = '') {
+async function refresh(msg = '', quiet = false) {
   const cycle = ++request;
+  clearTimeout(poll);
   try {
     const [catalog, live, user, mail] = await Promise.all([
-      api('catalog'),
+      quiet && c && Date.now() - lastCatalog < 120000
+        ? c
+        : api('catalog').then((x) => {
+            lastCatalog = Date.now();
+            return x;
+          }),
       api('status'),
       token ? api('me') : null,
       token ? api('inbox').catch(() => null) : null,
     ]);
     if (cycle !== request) return;
+    const changed =
+      !connected ||
+      JSON.stringify([
+        c,
+        status?.twitch,
+        status?.event,
+        status?.cooldowns,
+        status?.effectsAvailable,
+        me,
+        messages,
+      ]) !==
+        JSON.stringify([
+          catalog,
+          live.twitch,
+          live.event,
+          live.cooldowns,
+          live.effectsAvailable,
+          user,
+          mail,
+        ]);
+    failures = 0;
     c = catalog;
     status = live;
     me = user;
     messages = mail;
     connected = true;
     weather(c);
+    if (quiet) {
+      if (changed || expired) {
+        expired = false;
+        preserve();
+      }
+      return;
+    }
     render();
     notice(msg || (!c.enabled ? 'Доступен только просмотр.' : ''));
     if (me?.profile) {
@@ -1718,6 +2253,7 @@ async function refresh(msg = '') {
     }
   } catch (error) {
     if (cycle !== request) return;
+    failures++;
     connected = false;
     if (error.status === 401 && token) {
       const previous = token;
@@ -1740,14 +2276,19 @@ async function refresh(msg = '') {
         help(reset('page'));
       }
     }
+  } finally {
+    if (cycle === request) schedule();
   }
 }
 addEventListener('hashchange', () => {
   $('detail').close();
-  if (c) render();
-  else if (!restoring) refresh();
+  if (c) {
+    render();
+    recall();
+  } else if (!restoring) refresh();
   $('main').focus({ preventScroll: true });
-  scrollTo(0, 0);
+  if (!views.has(location.hash)) scrollTo(0, 0);
+  schedule();
 });
 addEventListener('online', () => refresh());
 $('cat').onclick = () => cat.send('stretch');
@@ -1756,6 +2297,7 @@ $('reactor-button').onclick = $('hint').onclick = () => {
   if (prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('reactor-button').animate([{ scale: '1' }, { scale: '1.075' }, { scale: '1' }], 600);
   play('chime');
+  go('reactor');
 };
 $('cta').onclick = () => go('lab');
 async function restore() {

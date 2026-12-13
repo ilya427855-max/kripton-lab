@@ -1,3 +1,8 @@
+import { extensionUser, panelOrigin } from './extension.js';
+import { reactor, settleCore } from './reactor.js';
+import { helixLogin } from './twitch.js';
+import { expand, rankNames, reactorBadges, names, goals } from './atelier.js';
+import { care } from './care.js';
 import { ranking, viewer, inbox } from './portal.js';
 import { check, level, levels, ranks, specialties, badges, release } from './catalog.js';
 import {
@@ -205,6 +210,36 @@ async function route(req, env, u, t, admin) {
     p = u.pathname,
     m = req.method,
     o = req.headers.get('Origin');
+  if (p.startsWith('/v7/reactor/')) {
+    check(u.origin === env.ADMIN_ORIGIN && (o === site || o === panelOrigin), 'ORIGIN', 403);
+    if (m === 'OPTIONS') return {};
+    check(m === 'GET' || m === 'POST', 'METHOD', 405);
+    const input = m === 'POST' ? await body(req, 2048) : {};
+    const ext = o === panelOrigin;
+    const bearer = req.headers.get('Authorization') || '';
+    let uid = '';
+    if (bearer) {
+      uid = ext
+        ? await extensionUser(env, bearer, t)
+        : (await viewerSession(db, req, u, input, t)).user.uid;
+      await limit(db, 'rx-api:' + uid, t, 45, 60);
+      if (ext && p.endsWith('/state') && m === 'GET' && !(await wallet(db, uid))) {
+        const login = await helixLogin(env, uid, t);
+        if (login) await register(env, uid, login, true);
+      }
+    } else {
+      check(m === 'GET' && !p.endsWith('/history'), 'AUTH', 401);
+      await limit(
+        db,
+        'rx-public:' +
+          (await hash((req.headers.get('CF-Connecting-IP') || 'local') + Math.floor(t / 3600))),
+        t,
+        90,
+        60,
+      );
+    }
+    return reactor(env, uid, ext ? 'twitch' : 'site', u, m, input, t);
+  }
   check(
     u.origin === env.ADMIN_ORIGIN && (!o || o === site || o === env.ADMIN_ORIGIN),
     'ORIGIN',
@@ -280,6 +315,7 @@ async function route(req, env, u, t, admin) {
     const enabled = c.mode === 'normal' && !c.safe && !c.frozen;
     return {
       recipeVersion: c.v,
+      care,
       season,
       welcome,
       timezone,
@@ -291,9 +327,16 @@ async function route(req, env, u, t, admin) {
       effects,
       snow,
       levels,
-      ranks,
+      ranks: [
+        ...ranks,
+        ...Array.from(
+          { length: 80 },
+          (_, i) => rankNames[Math.floor(i / 8)] + ' · ' + ((i % 8) + 1),
+        ),
+      ],
       specialties,
-      badges,
+      badges: [...badges, ...reactorBadges].map((b) => ({ ...b, title: names[b.name] || b.name })),
+      ...expand(c),
       shopOnline: enabled && c.flags.overlay && !c.overlay.pause,
       enabled,
       mode: enabled ? 'normal' : 'maintenance',
@@ -371,14 +414,14 @@ async function route(req, env, u, t, admin) {
     const w = await one(
       db,
       `
-      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
-        json_extract(c.body,'$.timezone') AS timezone,
+      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT json_group_array(json_object('mode',mode,'score',score)) FROM (SELECT mode,max(score) score FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND challenge='' AND rules=2 GROUP BY mode)) records,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
+        json_extract(c.body,'$.timezone') AS timezone,json_extract(c.body,'$.season') AS season,
         NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
         (SELECT json_group_array(json_object('name',name,'at',at))
           FROM v7_grant WHERE pid=w.pid) AS dates,
         (SELECT json_group_array(json_object('day',day,'season',season,'body',body))
           FROM (SELECT day,season,body FROM v7_archive WHERE pid=w.pid ORDER BY day DESC LIMIT 30)) AS recent
-      FROM kr36_v4_profiles p JOIN v7_wallet w ON w.pid=p.profile_id
+      FROM kr36_v4_profiles p JOIN kr36_players w ON w.pid=p.profile_id
       JOIN v7_control ctl ON ctl.id=1 JOIN v7_config c ON c.v=ctl.v
       WHERE p.twitch_id=?`,
       uid,
@@ -392,13 +435,15 @@ async function route(req, env, u, t, admin) {
       profile: w
         ? {
             contribution: w.contribution,
+            records: JSON.parse(w.records),
             xp: w.xp,
             life: w.life,
             kr: w.kr,
             rep: w.rep,
             banned: w.banned,
             level: level(w.life),
-            ...daily(w, { timezone: w.timezone }, t),
+            ...daily(w, w, t),
+            missions: goals(daily(w, w, t), w),
           }
         : null,
       recent: w ? JSON.parse(w.recent) : [],
@@ -406,7 +451,8 @@ async function route(req, env, u, t, admin) {
   }
   const w = await wallet(db, uid);
   check(w, 'UNLINKED', 403);
-  if (p === '/v7/inbox') return inbox(db, w.pid, m === 'POST' ? b : null);
+  if (p === '/v7/inbox')
+    return inbox(db, w.pid, m === 'POST' ? b : null, Number(u.searchParams.get('before') || 0));
   if (p === '/v7/receipt' && m === 'GET') {
     const id = u.searchParams.get('id');
     check(/^[a-f0-9-]{36}$/.test(id || ''));
@@ -424,6 +470,8 @@ async function route(req, env, u, t, admin) {
     return { ok: true };
   }
   if (p === '/v7/history' && m === 'GET') {
+    const filter = u.searchParams.get('kind') || '';
+    check(/^[a-z]{0,24}$/.test(filter));
     const start = Number(u.searchParams.get('from') || 0),
       offset = Number(u.searchParams.get('offset') || 0);
     check(Number.isSafeInteger(start) && Number.isSafeInteger(offset) && offset >= 0);
@@ -431,9 +479,11 @@ async function route(req, env, u, t, admin) {
       items: (
         await rows(
           db,
-          'SELECT l.receipt,l.kind,l.at,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id WHERE l.pid=? AND l.at>=? ORDER BY l.rev DESC LIMIT 20 OFFSET ?',
+          'SELECT l.receipt,l.kind,l.at,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id WHERE l.pid=? AND l.at>=? AND (?=0 OR l.kind=?) ORDER BY l.rev DESC LIMIT 20 OFFSET ?',
           w.pid,
           start,
+          filter.length,
+          filter,
           offset,
         )
       ).map((x) => ({
@@ -448,6 +498,10 @@ async function route(req, env, u, t, admin) {
     p === '/v7/action' &&
       m === 'POST' &&
       [
+        'exchange',
+        'pin',
+        'favorite',
+        'resetLook',
         'privacy',
         'pause',
         'specialty',
@@ -466,6 +520,7 @@ async function route(req, env, u, t, admin) {
       Object.keys(b).every((k) => ['id', 'kind', 'arg'].includes(k)),
   );
   if (b.kind === 'craft') check(b.arg && Number.isInteger(b.arg.version), 'STALE', 409);
+  if (b.kind === 'contribute') await limit(db, 'puzzle:' + uid, t, 5, 60);
   return apply(db, uid, 'web:' + uid + ':' + b.id, b.kind, b.arg ?? null, t);
 }
 export async function api(req, env, u, t, admin) {
@@ -477,9 +532,12 @@ export async function api(req, env, u, t, admin) {
       Vary: 'Origin',
       'X-Request-Id': id,
     };
-  if (req.headers.get('Origin') === site)
+  if (
+    req.headers.get('Origin') === site ||
+    (u.pathname.startsWith('/v7/reactor/') && req.headers.get('Origin') === panelOrigin)
+  )
     Object.assign(headers, {
-      'Access-Control-Allow-Origin': site,
+      'Access-Control-Allow-Origin': req.headers.get('Origin'),
       'Access-Control-Allow-Headers': 'authorization,content-type',
       'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
     });
@@ -507,6 +565,7 @@ export async function scheduled(event, env) {
   await reconcile(db);
   await currentEvent(db, t);
   await settle(db, t);
+  await settleCore(db, t);
   await db.batch(
     ['v7_seen', 'v7_sessions']
       .map((k) => sql(db, 'DELETE FROM ' + k + ' WHERE expires<?', t))

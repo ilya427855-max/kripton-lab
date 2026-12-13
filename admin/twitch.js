@@ -61,3 +61,15 @@ export async function channel(db, t) {
   );
   return record ? JSON.parse(record.detail) : { verified: false, live: null };
 }
+
+export async function helixLogin(env, uid, t) {
+  if (!token || t >= until) await refreshChannel(env, t);
+  if (!token || t >= until) return null;
+  const r = await fetch('https://api.twitch.tv/helix/users?id=' + encodeURIComponent(uid), {
+    headers: { Authorization: 'Bearer ' + token, 'Client-Id': env.TWITCH_CLIENT_ID },
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!r.ok) return null;
+  const row = (await r.json()).data[0];
+  return row?.id === uid && /^[a-z0-9_]{3,25}$/.test(row.login) ? row.login : null;
+}

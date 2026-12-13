@@ -24,7 +24,9 @@ if (row("SELECT count(*) n FROM sqlite_master WHERE name='v7_wallet'").n) {
     migration =
       readFileSync('admin/migrations/0002_visits.sql', 'utf8') +
       '\n' +
-      readFileSync('admin/migrations/0003_portal.sql', 'utf8');
+      readFileSync('admin/migrations/0003_portal.sql', 'utf8') +
+      '\n' +
+      readFileSync('admin/migrations/0004_reactor.sql', 'utf8');
   for (const mode of ['rollback', 'commit', 'commit']) {
     db.exec('begin;' + migration + '\n' + mode + ';');
     const current = snapshot();

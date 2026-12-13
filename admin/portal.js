@@ -18,7 +18,8 @@ const scores = {
 export async function ranking(db, c, u, t, uid = '') {
   const get = (k) => u.searchParams.get(k),
     metric = get('metric') || 'life',
-    week = get('period') === 'week',
+    period = get('period'),
+    week = !!period,
     q = (get('q') || '').toLowerCase(),
     page = Number(get('page') || 1);
   check(c.flags.leaderboards, 'DISABLED', 403);
@@ -28,12 +29,20 @@ export async function ranking(db, c, u, t, uid = '') {
       page >= 1 &&
       page <= 100000 &&
       /^[a-z0-9_]{0,25}$/.test(q) &&
-      (!get('period') || (week && metric === 'life')),
+      (!get('period') || (['month', 'season', 'week'].includes(period) && metric === 'life')),
   );
   const [scope, score] = scores[metric],
-    start =
+    monday =
       Date.parse(dateKeys(t, c.timezone)[1] + 'T00:00:00Z') / 1000 -
       (c.timezone === 'UTC' ? 0 : 10800);
+  const local = new Date((t + (c.timezone === 'UTC' ? 0 : 10800)) * 1000),
+    month = local.getUTCMonth(),
+    year = local.getUTCFullYear(),
+    span = period === 'season' ? 3 : 1,
+    base = month - (month % span),
+    first = (n) => Date.UTC(year, n, 1) / 1000 - (c.timezone === 'UTC' ? 0 : 10800),
+    start = period === 'week' ? monday : first(base),
+    end = period === 'week' ? start + 604800 : first(base + span);
   const row = await one(
     db,
     `
@@ -41,10 +50,10 @@ export async function ranking(db, c, u, t, uid = '') {
  SELECT p.twitch_login login,p.twitch_id=? mine,
  json_extract(w.data,'$.settings.public')=1 AND json_extract(w.data,'$.settings.${scope}')=1 visible,
  a.avatar, ${week ? 'coalesce(act.score,0)' : score} score
- FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid LEFT JOIN kr36_portal a ON a.pid=w.pid
+ FROM kr36_players w JOIN kr36_v4_profiles p ON p.profile_id=w.pid LEFT JOIN kr36_portal a ON a.pid=w.pid
  ${week ? "LEFT JOIN (SELECT pid,sum(dl) score FROM v7_ledger WHERE at>=? AND at<? AND kind IN ('chat','pet','sample','contribute') GROUP BY pid) act ON act.pid=w.pid" : ''}
  WHERE w.banned=0 AND p.twitch_id IS NOT NULL AND p.twitch_login IS NOT NULL),
- board AS (SELECT *,rank() OVER(ORDER BY score DESC) place FROM players WHERE visible AND score>0),
+ board AS (SELECT *,rank() OVER(ORDER BY score DESC) place FROM players WHERE visible),
  matches AS (SELECT * FROM board WHERE instr(lower(login),?)>0),
  own AS (SELECT * FROM players WHERE mine)
  SELECT (SELECT count(*) FROM matches) total,
@@ -53,13 +62,13 @@ export async function ranking(db, c, u, t, uid = '') {
  (SELECT json_group_array(json_object('login',login,'avatar',avatar,'place',place,'score',score))
  FROM (SELECT * FROM matches ORDER BY score DESC,login LIMIT 10 OFFSET ?)) items`,
     uid,
-    ...(week ? [start, start + 604800] : []),
+    ...(week ? [start, end] : []),
     q,
     (page - 1) * 10,
   );
   return {
     total: row.total,
-    until: week ? start + 604800 : null,
+    until: week ? end : null,
     items: JSON.parse(row.items).map((x) => ({
       ...x,
       avatar: avatar(x.avatar),
@@ -67,7 +76,7 @@ export async function ranking(db, c, u, t, uid = '') {
     mine:
       uid && row.score != null
         ? {
-            place: row.score ? row.place : null,
+            place: row.place,
             score: row.score,
             listed: !!row.visible,
           }
@@ -78,7 +87,7 @@ export async function viewer(db, login) {
   check(/^[a-z0-9_]{3,25}$/.test(login || ''));
   const w = await one(
     db,
-    `SELECT w.life,w.xp,w.kr,w.data,w.rep,a.avatar FROM v7_wallet w
+    `SELECT w.life,w.xp,w.kr,w.data,w.rep,a.avatar FROM kr36_players w
  JOIN kr36_v4_profiles p ON p.profile_id=w.pid LEFT JOIN kr36_portal a ON a.pid=w.pid
  WHERE p.twitch_login=? AND p.twitch_id IS NOT NULL AND w.banned=0 AND json_extract(w.data,'$.settings.public')=1`,
     login,
@@ -90,20 +99,29 @@ export async function viewer(db, login) {
     login,
     avatar: avatar(w.avatar),
     rep: w.rep,
+    ...(s.collection ? { appearance: d.look || {}, favorites: d.favorites || [] } : {}),
+    title: d.title,
+    badge: d.badge,
+    ...(s.achievements ? { pins: d.pins || [] } : {}),
     ...(s.level ? { level: level(w.life), life: w.life } : {}),
     ...(s.balance ? { xp: w.xp, kr: w.kr } : {}),
     ...(s.achievements ? { awards: [...new Set([...(d.grants || []), ...(d.legacy || [])])] } : {}),
     ...(s.collection ? { inventory: d.inventory || {}, ornament: d.ornament } : {}),
   };
 }
-export async function inbox(db, pid, read) {
+export async function inbox(db, pid, read, before = 0) {
+  check(Number.isSafeInteger(before) && before >= 0);
   const past = await rows(
     db,
     `SELECT l.rev,l.at,l.receipt,o.status FROM v7_ledger l LEFT JOIN v7_outbox o ON l.id=o.id
- WHERE l.pid=? AND (l.kind IN ('buy','refund','craft') OR json_extract(l.receipt,'$.item') IS NOT NULL OR json_array_length(l.receipt,'$.news')>0)
- ORDER BY l.rev DESC LIMIT 40`,
+ WHERE l.pid=? AND (?=0 OR l.rev<?) AND (l.kind IN ('buy','refund','craft') OR json_extract(l.receipt,'$.item') IS NOT NULL OR json_array_length(l.receipt,'$.news')>0)
+ ORDER BY l.rev DESC LIMIT 11`,
     pid,
+    before,
+    before,
   );
+  const next = past.length > 10 ? past[9].rev : null;
+  past.splice(10);
   const items = [];
   for (const { rev, at, receipt, status } of past) {
     const r = JSON.parse(receipt);
@@ -122,24 +140,24 @@ export async function inbox(db, pid, read) {
     for (let i = base; i < items.length; i++)
       items[i].id = rev + '-' + (i - base) + '-' + (status || '');
   }
-  items.splice(30);
+
   const seen = JSON.parse(
     (await one(db, 'SELECT seen FROM kr36_portal WHERE pid=?', pid))?.seen || '[]',
   );
   if (read) {
     check(
       Array.isArray(read.ids) &&
-        read.ids.length <= 30 &&
+        read.ids.length <= 120 &&
         read.ids.every((x) => typeof x === 'string' && x.length <= 60),
     );
     const ids = items.map((x) => x.id).filter((id) => read.ids.includes(id));
     await sql(
       db,
-      `INSERT INTO kr36_portal(pid,seen) VALUES(?,?) ON CONFLICT(pid) DO UPDATE SET seen=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(excluded.seen) UNION SELECT value FROM json_each(kr36_portal.seen) ORDER BY value DESC LIMIT 100))`,
+      `INSERT INTO kr36_portal(pid,seen) VALUES(?,?) ON CONFLICT(pid) DO UPDATE SET seen=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(excluded.seen) UNION SELECT value FROM json_each(kr36_portal.seen) ORDER BY value DESC LIMIT 500))`,
       pid,
       JSON.stringify(ids),
     ).run();
     seen.push(...ids);
   }
-  return { items: items.map((x) => ({ ...x, read: seen.includes(x.id) })) };
+  return { before, next, items: items.map((x) => ({ ...x, read: seen.includes(x.id) })) };
 }

@@ -17,7 +17,7 @@ Test-LabGate 'OBS browser sources, audio files and authenticated relay' {
 }
 $state=$null
 try{$state=Get-LabStatus}catch{}
-Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 9 -and $state.release -eq '7.2.0' -and $state.ownerConfigured -and $state.deployment }
+Test-LabGate 'Worker relay credential and D1 schema' { $state.schema -eq 10 -and $state.release -eq '7.2.0' -and $state.ownerConfigured -and $state.deployment }
 Test-LabGate 'Ledger and safety' { $state -and $state.drift -eq 0 -and !$state.config.frozen -and !$state.config.safe -and $state.config.mode -eq 'normal' }
 Test-LabGate 'Twitch channel identity via Helix' { $state.twitch.verified }
 Test-LabGate 'Bot and OBS heartbeats' { $state.bot -and $state.botRelease -eq $state.release -and $state.obs }

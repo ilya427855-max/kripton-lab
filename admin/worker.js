@@ -413,7 +413,7 @@ async function publicV4(req, env, u) {
       if (!loginPattern.test(login || '')) return send(null, 400);
       const r = await one(
         db,
-        "SELECT p.twitch_login user,w.life FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE p.twitch_login=? AND json_extract(data,'$.settings.public')=1 AND json_extract(data,'$.settings.level')=1 AND w.banned=0",
+        "SELECT p.twitch_login user,w.life FROM kr36_players w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE p.twitch_login=? AND json_extract(data,'$.settings.public')=1 AND json_extract(data,'$.settings.level')=1 AND w.banned=0",
         login,
       );
       return send(r ? { user: r.user, level: level(r.life) } : null);

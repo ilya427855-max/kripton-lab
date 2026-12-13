@@ -84,7 +84,7 @@ export async function top(db, c) {
     ? []
     : rows(
         db,
-        "SELECT p.twitch_login user,w.rep,CASE WHEN json_extract(data,'$.settings.achievements')=1 THEN coalesce(json_array_length(data,'$.grants'),0)+coalesce(json_array_length(data,'$.legacy'),0) END achievements FROM v7_wallet w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE json_extract(data,'$.settings.public')=1 AND w.banned=0 ORDER BY rep DESC,achievements DESC LIMIT 10",
+        "SELECT p.twitch_login user,w.rep,CASE WHEN json_extract(data,'$.settings.achievements')=1 THEN coalesce(json_array_length(data,'$.grants'),0)+coalesce(json_array_length(data,'$.legacy'),0) END achievements FROM kr36_players w JOIN kr36_v4_profiles p ON p.profile_id=w.pid WHERE json_extract(data,'$.settings.public')=1 AND w.banned=0 ORDER BY rep DESC,achievements DESC LIMIT 10",
       );
 }
 export async function chat(env, b, t, c, register) {
@@ -137,7 +137,7 @@ export async function chat(env, b, t, c, register) {
   if (!/^![a-zа-яё0-9]{1,24}$/u.test(raw)) return {};
   const k = aliases[raw.slice(1)] || raw.slice(1);
   if (
-    !'сайт помощь профиль уровень баланс достижения кот задания событие вклад коллекция топ магазин статус эксперимент регистрация ласка капсула'
+    !'сайт помощь профиль уровень баланс достижения кот задания событие вклад коллекция топ магазин статус эксперимент регистрация ласка капсула реактор'
       .split(' ')
       .includes(k)
   )
@@ -150,6 +150,7 @@ export async function chat(env, b, t, c, register) {
       .slice(0, text.includes('https://') ? 220 : 140),
   });
   if (['сайт', 'регистрация'].includes(k)) return reply('Лаборатория · ' + site);
+  if (k === 'реактор') return reply('Реактор Kr-36 · ' + site + '#reactor');
   if (k === 'помощь') return reply('!сайт · !профиль · Подробнее · ' + site + '#help');
   if (k === 'статус')
     return reply(
@@ -194,7 +195,7 @@ export async function chat(env, b, t, c, register) {
     } catch (err) {
       return reply(
         {
-          OPT_IN: 'Личная пауза · ' + site + '#help',
+          OPT_IN: 'Участие ограничено · ' + site + '#settings',
           BALANCE: 'Недостаточно XP',
           COOLDOWN: 'Лимит исчерпан или ещё идёт перезарядка',
           INACTIVE: 'Сейчас нет активного события',

@@ -47,7 +47,7 @@ test('Live bot version, D1 stamp, owner commands, privacy and HUD', async () => 
   assert.match((await cmd('!профиль', 11)).reply, /Ур\./);
   assert.equal((await report(db, t + 12)).botRelease, '7.0.4');
   assert.equal((await one(db, "select count(*) n from v7_heartbeat where name like 'hud:%'")).n, 1);
-  db.db.exec("UPDATE v7_wallet SET data=json_remove(data,'$.settings')");
+  db.db.exec("UPDATE v7_wallet SET data=json_set(data,'$.settings',json_object('public',0,'hud',0,'risk',1))");
   for (const [i, key] of [
     'достижения',
     'кот',

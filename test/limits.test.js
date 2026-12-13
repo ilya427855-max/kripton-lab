@@ -60,7 +60,7 @@ test('owner mute, pause, skip and exactly one pre-start refund', async () => {
   const db = fixture();
   const run = (op) => control(env(db), '99', { op }, t);
   await beat(db, 'bot', t);
-  await beat(db, 'obs', t);
+  await beat(db,'twitch',t,JSON.stringify({verified:true,live:true}));await beat(db,'obs',t);
   await run('mute');
   assert.equal((await config(db)).overlay.mute, false);
   await run('hold');

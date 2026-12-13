@@ -76,7 +76,7 @@ test('offline, injection between write and outbox, lost ack, refund once', async
     c = await config(db);
   await assert.rejects(act(db, 'buy', 'alarm'), /OFFLINE/);
   await beat(db, 'bot', t);
-  await beat(db, 'obs', t);
+  await beat(db,'twitch',t,JSON.stringify({verified:true,live:true}));await beat(db,'obs',t);
   db.fault = 4;
   await assert.rejects(act(db, 'buy', 'alarm'), /injected/);
   delete db.fault;

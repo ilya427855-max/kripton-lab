@@ -19,9 +19,9 @@ test('ranking across pages, metric scopes, ties and private rank', async () => {
   );
   assert.equal((await top('page=2')).items.length, 5);
   for (const key of ['xp', 'kr', 'rep', 'achievements', 'collection']) await top('metric=' + key);
-  assert.equal((await top('period=week')).total, 0);
+  assert.equal((await top('period=week')).total, 15);
   await apply(db, '1', crypto.randomUUID(), 'chat', null, t);
-  assert.equal((await top('period=week')).total, 1);
+  assert.equal((await top('period=week')).total, 15);
   assert((await viewer(db, 'viewer1')).inventory);
   await apply(db, '1', crypto.randomUUID(), 'privacy', false, t);
   assert.deepEqual(await viewer(db, 'viewer1'), {});

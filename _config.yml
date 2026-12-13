@@ -1,4 +1,5 @@
 exclude:
+  - extension
   - admin
   - stream
   - branding

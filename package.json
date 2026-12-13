@@ -10,7 +10,7 @@
     "test": "node --test test/*.test.js",
     "build": "wrangler deploy --dry-run --config admin/wrangler.toml",
     "e2e": "node test/browser.js",
-    "lint": "eslint admin stream test tools source/station.js source/climate.js source/companion.js source/panel.js",
+    "lint": "eslint admin stream test tools source/station.js source/climate.js source/companion.js source/panel.js source/core.js source/reactor.js extension",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

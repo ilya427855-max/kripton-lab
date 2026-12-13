@@ -154,8 +154,103 @@ try {
   await p.waitForURL('**/#experiment');
   await p.goForward();
   await p.waitForURL('**/#craft');
+  // Observe actual drawing coordinates through successive frames and background suspension.
+  await p.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.arc;
+    window.samples = [];
+    CanvasRenderingContext2D.prototype.arc = function (...args) {
+      if (this.canvas.id === 'flakes' && window.samples.length < 3000)
+        window.samples.push([args[0], args[1], args[2]]);
+      return original.apply(this, args);
+    };
+  });
+  await p.waitForFunction(() => window.samples.length > 450);
+  const down = await p.evaluate(() => {
+    const samples = window.samples;
+    for (const point of samples.slice(0, 40)) {
+      const path = samples.filter((x) => x[2] === point[2]).map((x) => x[1]);
+      if (path.length >= 4 && path.slice(1, 4).every((v, i) => v > path[i]))
+        return path.slice(0, 4);
+    }
+  });
+  assert(down);
+  console.log('snow Y', down);
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await p.locator('#flakes').evaluate((x) => x.width), 0);
+  await p.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.waitForSelector('#flakes:visible');
+  db.db.exec('UPDATE rx_policy SET enabled=1');
+  const playModes = async (frame) => {
+    for (const mode of ['Штатный', 'Форсаж', 'Критический']) {
+      await frame.getByRole('button', { name: mode, exact: true }).click();
+      await frame.getByRole('button', { name: 'Тренировка', exact: true }).click();
+      await frame.locator('.rx-fire').click();
+      const end = frame.getByText('Завершить попытку', { exact: true });
+      if (await end.isVisible()) await end.click();
+      await frame.getByText('Сыграть ещё', { exact: true }).click();
+      await frame.getByText('Завершить попытку', { exact: true }).click();
+      await frame.getByText('Выбрать режим', { exact: true }).click();
+    }
+  };
+  await p.goto(site + '/kripton-lab/#reactor');
+  await p.waitForSelector('.rx-core');
+  await p.screenshot({ path: 'test-results/playing.png' });
+  await playModes(p);
+  await p.goto(site + '/kripton-lab/#reactor/daily');
+  await p.waitForSelector('.rx-core');
+  await p.goto(site + '/kripton-lab/#reactor/top');
+  await p.waitForSelector('.rx-list');
+  const extOrigin = 'https://rgt67y6vcibk4g2ggg1qx5nlk3hdu6.ext-twitch.tv';
+  const demo = await browser.newPage({ viewport: { width: 360, height: 650 }, hasTouch: true });
+  demo.on('pageerror', (e) => errors.push(e.message));
+  demo.setDefaultTimeout(5000);
+  await demo.route('**/*', async (route) => {
+    const req = route.request(),
+      u = new URL(req.url());
+    if (u.origin === 'https://test.invalid')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<iframe width="320" height="515" src="' + extOrigin + '/panel.html"></iframe>',
+      });
+    if (u.origin === extOrigin) {
+      const name = u.pathname.slice(1);
+      if (!['panel.html', 'panel.js', 'reactor.css', 'core.js', 'reactor.js'].includes(name))
+        return route.abort();
+      return route.fulfill({ path: (name.startsWith('panel') ? 'extension/' : 'source/') + name });
+    }
+    if (u.hostname === 'extension-files.twitch.tv')
+      return route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.Twitch={ext:{onAuthorized(cb){cb({})},onVisibilityChanged(){},viewer:{}}}',
+      });
+    if (u.origin === origin) {
+      const response = await api(new Request(u, { headers: req.headers() }), env, u, now);
+      return route.fulfill({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: await response.text(),
+      });
+    }
+    return route.abort();
+  });
+  await demo.goto('https://test.invalid');
+  const frame = demo.frameLocator('iframe');
+  await playModes(frame);
+  await frame.getByText('Тренировка', { exact: true }).tap();
+  await frame.locator('.rx-fire').tap();
+  await demo.screenshot({ path: 'test-results/test-frame.png' });
+  await demo.close();
+  assert.equal(db.db.prepare('SELECT count(*) n FROM rx_runs').get().n, 0);
+  console.log('Three site and isolated iframe practice modes, replay, touch, daily, no writes');
   await p.goto(site + '/kripton-lab/#capsule');
   await p.locator('#page .primary').first().click();
+  await p.locator('#detail .primary').click();
   await p.waitForFunction(() => document.querySelector('#notice7').textContent.includes('Остаток'));
   await p.goto(site + '/kripton-lab/#cat');
   await p.locator('#companion button').first().click();
@@ -166,10 +261,7 @@ try {
   await p.getByText('Прочитать все', { exact: true }).click();
   await p.waitForSelector('#bell:not(.unread)');
   await p.goto(site + '/kripton-lab/#help');
-  await p.getByText('Взять паузу', { exact: true }).click();
-  await p.waitForSelector('button:has-text("Возобновить участие")');
-  await p.goto(site + '/kripton-lab/#experiment');
-  assert(await p.locator('#page .primary').first().isDisabled());
+  assert.equal(await p.getByText('Взять паузу', { exact: true }).count(), 0);
   await p.goto(site + '/kripton-lab/#lab');
   await p.emulateMedia({ reducedMotion: 'reduce' });
   await p.evaluate(() => (document.documentElement.style.zoom = '200%'));

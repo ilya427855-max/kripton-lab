@@ -1,3 +1,4 @@
+import { adminCore } from './reactor.js';
 import { channel } from './twitch.js';
 import { check, validate, int, release } from './catalog.js';
 import {
@@ -45,6 +46,7 @@ export async function control(env, actor, b, t) {
   const c = await config(db),
     op = b.op,
     s = (q, ...a) => sql(db, q, ...a);
+  if (op === 'reactor') return adminCore(db, actor, b, t);
   if (op === 'status') {
     const dist = await rows(
       db,

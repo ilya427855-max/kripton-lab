@@ -25,5 +25,5 @@ Invoke-LabStep {& $cli d1 migrations apply kripton-lab-admin --config admin/wran
 Invoke-LabStep {& $cli deploy --config admin/wrangler.toml --keep-vars --tag $sha}
 if((Invoke-RestMethod "$Worker/health").ok -ne $true){throw 'Worker smoke failed'}
 $check=Get-LabStatus
-if($check.drift -or $check.schema -ne 9 -or $check.release -ne '7.2.0'){throw 'D1 check failed'}
+if($check.drift -or $check.schema -ne 10 -or $check.release -ne '7.2.0'){throw 'D1 check failed'}
 Write-Output 'Worker deployed. Verify the owner-approved Pages switch and perform live smoke before stream.'
