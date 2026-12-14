@@ -1,4 +1,4 @@
-export const ANIMATION_BUILD = 'living-2.3';
+export const ANIMATION_BUILD = 'living-2.4';
 const priority = {
   alarm: 12,
   raid: 10,
@@ -17,7 +17,6 @@ const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 export class Cat {
   constructor(now) {
     this.last = this.lastValidChatAt = now;
-    this.restAt = now;
     this.generation = 0;
     this.next = 0;
     this.queue = [];
@@ -41,7 +40,7 @@ export class Cat {
       this.ids.set(id, now);
       if (this.ids.size > 128) this.ids.delete(this.ids.keys().next().value);
     }
-    const wake = now - Math.max(this.last, this.restAt) >= 90000;
+    const wake = now - this.lastValidChatAt >= 90000 && !(this.current?.end > now);
     this.last = now;
     if (kind === 'chat') {
       this.lastValidChatAt = now;
@@ -81,19 +80,13 @@ export class Cat {
     this.queue = this.queue.filter((x) => x.expires > now);
     if (!this.current && this.queue.length && now >= this.next) this.start(this.queue.shift(), now);
     if (this.ambientAt === null) this.ambientAt = now + 3000;
-    const idleFor = now - Math.max(this.last, this.restAt);
-    // A resting companion wakes on its own after 25 seconds of sleep.
-    // This local cycle does not update chat activity or generate any rewards.
-    if (ambientEnabled && !this.current && !this.queue.length && idleFor >= 115000) {
-      this.restAt = now;
-      this.current = { kind: 'stretch', ambient: true, ordered: false, rank: 0,
-        duration: 3400, start: now, waking: 1700, end: now + 3400, generation: ++this.generation };
-      this.ambientAt = now + 7800;
-    }
+    // Sleep is latched to actual chat activity, never to an idle timer.
+    // Twitch alerts and purchased effects can briefly play without extending
+    // the chat inactivity clock. Ambient activities never wake the cat.
     // Local silent idle actions are deliberately independent of chat activity and
     // cannot keep the cat awake, delay an ordered effect, or generate rewards.
     if (ambientEnabled && !this.current && !this.queue.length &&
-        now >= this.ambientAt && now >= this.next && now - Math.max(this.last, this.restAt) < 80000) {
+        now >= this.ambientAt && now >= this.next && now - this.lastValidChatAt < 80000) {
       const kinds = ['curious', 'stretch', 'groom', 'tail_twitch', 'paw_idle'];
       const kind = kinds[this.ambientIndex++ % kinds.length];
       const duration = kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
@@ -118,7 +111,7 @@ export class Cat {
               : 'LOOK';
       return this.state === 'WAKING' ? 'waking' : c.kind;
     }
-    const idle = now - Math.max(this.last, this.restAt);
+    const idle = now - this.lastValidChatAt;
     this.state = idle >= 90000 ? 'SLEEP' : idle >= 87500 ? 'SETTLE' : 'IDLE';
     return idle >= 90000 ? 'sleep' : idle >= 15000 ? 'idle' : 'active';
   }
@@ -140,7 +133,7 @@ export function scene(cat, now, ambientEnabled = true) {
       : kind === 'waking'
         ? 1 - ease(wake * 2.3)
         : !j
-          ? ease((now - Math.max(cat.last, cat.restAt) - 87500) / 2500)
+          ? ease((now - cat.lastValidChatAt - 87500) / 2500)
           : 0;
   const reach = (1 - Math.cos(Math.max(0, dt - 1880) / 285)) / 2;
   return { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach };
