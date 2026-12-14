@@ -22,12 +22,15 @@ export class Cat {
     this.ids = new Map();
     this.state = 'IDLE';
     this.current = null;
+    this.ambientAt = now + 6500;
+    this.ambientIndex = 0;
   }
   stop(paused = false) {
     this.generation++;
     this.queue = [];
     this.current = null;
     this.next = 0;
+    this.ambientAt = null;
     this.state = paused ? 'PAUSED' : 'IDLE';
   }
   send(kind, now, duration = 1800, id = '', ordered = false) {
@@ -40,12 +43,12 @@ export class Cat {
     this.last = now;
     if (kind === 'chat') {
       this.lastValidChatAt = now;
-      if (now < this.next || this.current?.end > now) return false;
+      if (now < this.next || (this.current?.end > now && !this.current.ambient)) return false;
     }
     if (props.has(kind) && !ordered) duration = Math.max(10000, duration);
     const job = { kind, id, ordered, rank: priority[kind] || 6, duration, expires: now + 15000 };
     if (
-      this.current?.end > now &&
+      this.current?.end > now && !this.current.ambient &&
       (this.current.ordered || (!ordered && job.rank <= this.current.rank))
     ) {
       if (job.rank >= 4 && !this.queue.some((x) => x.kind === kind)) {
@@ -68,12 +71,25 @@ export class Cat {
       end: now + job.duration + (job.ordered ? 0 : waking),
     };
     this.next = now + 5000;
+    this.ambientAt = this.current.end + 6500 + Math.random() * 4500;
   }
-  pose(now) {
+  pose(now, ambientEnabled = true) {
     if (this.state === 'PAUSED') return 'paused';
     if (this.current?.end <= now) this.current = null;
     this.queue = this.queue.filter((x) => x.expires > now);
     if (!this.current && this.queue.length && now >= this.next) this.start(this.queue.shift(), now);
+    if (this.ambientAt === null) this.ambientAt = now + 6500;
+    // Local silent idle actions are deliberately independent of chat activity and
+    // cannot keep the cat awake, delay an ordered effect, or generate rewards.
+    if (ambientEnabled && !this.current && !this.queue.length &&
+        now >= this.ambientAt && now >= this.next && now - this.last < 80000) {
+      const kinds = ['curious', 'groom', 'stretch', 'tail_twitch', 'paw_idle'];
+      const kind = kinds[this.ambientIndex++ % kinds.length];
+      const duration = kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
+      this.current = { kind, ambient: true, ordered: false, rank: 0,
+        duration, start: now, waking: 0, end: now + duration, generation: ++this.generation };
+      this.ambientAt = now + duration + 6500 + Math.random() * 5000;
+    }
     const c = this.current;
     if (c) {
       const dt = now - c.start;
@@ -96,8 +112,8 @@ export class Cat {
     return idle >= 90000 ? 'sleep' : idle >= 15000 ? 'idle' : 'active';
   }
 }
-export function scene(cat, now) {
-  const kind = cat.pose(now),
+export function scene(cat, now, ambientEnabled = true) {
+  const kind = cat.pose(now, ambientEnabled),
     j = cat.current,
     dt = now - (j?.start || 0),
     left = j ? j.end - now : 0;
@@ -162,16 +178,21 @@ export function mount(node, sound = (_cue) => {}) {
   }
   function draw(now) {
     if (!img.naturalWidth || !img.complete) return;
-    const { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach } = scene(cat, now);
+    const minimal = reduced.matches || document.documentElement.dataset.calm === 'true';
+    if (minimal && cat.current?.ambient) cat.current = null;
+    const { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach } = scene(cat, now, !minimal);
     node.dataset.pose = kind;
     node.dataset.phase = cat.state;
-    const minimal = reduced.matches || document.documentElement.dataset.calm === 'true';
-    const phase = minimal ? 0 : now,
-      look = kind === 'chat' || kind === 'radio' || kind === 'raid' || kind === 'bits',
-      wave = ['follow', 'sub', 'gift', 'redeem', 'pet'].includes(kind);
-    const breath = minimal ? 0 : Math.sin(phase / 730) * 2,
-      wind = Math.sin(phase / 500);
-    const accent = j ? ease(dt / 230) * ease(left / 350) : 0;
+    const calm = minimal || kind === 'paused';
+    const phase = calm ? 0 : now,
+      look = ['chat', 'radio', 'raid', 'bits', 'curious'].includes(kind),
+      wave = ['follow', 'sub', 'gift', 'redeem', 'pet', 'paw_idle'].includes(kind);
+    // 3.8 s awake, 4.8 s asleep; chest expands around a stable base.
+    const breath = calm ? 0 : Math.sin(phase / (kind === 'sleep' ? 760 : 605)) * (kind === 'sleep' ? 8 : 9),
+      wind = calm ? 0 : Math.sin(phase / 650);
+    const accent = j ? ease(dt / (j.ambient ? 480 : 230)) * ease(left / (j.ambient ? 530 : 350)) : 0;
+    const groom = kind === 'groom' ? accent : 0;
+    const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 2.8;
     const x = 216 - 44 * step,
       y = 358 + 50 * step;
     const bell = kind === 'nano_mint';
@@ -192,7 +213,7 @@ export function mount(node, sound = (_cue) => {}) {
     if (sitting > 0.001) {
       ctx.save();
       ctx.globalAlpha = sitting;
-      const dip = 36 * sleep + 18 * play + 13 * step + 5 * Math.sin(step * Math.PI * 3);
+      const dip = 36 * sleep + 18 * play + 13 * step + 5 * Math.sin(step * Math.PI * 3) + 10 * groom;
       ctx.translate(x, y);
       part(
         5,
@@ -200,12 +221,12 @@ export function mount(node, sound = (_cue) => {}) {
         -160,
         143,
         174,
-        -0.12 + wind * 0.1 + accent * Math.sin(dt / 215) * 0.21,
+        -0.12 + wind * 0.19 + accent * Math.sin(dt / 215) * (kind === 'tail_twitch' ? 0.32 : 0.15),
         0.8,
         0.89,
         true,
       );
-      const arm = wave ? accent : play;
+      const arm = wave ? accent : Math.max(play, groom);
       ctx.save();
       if (arm > 0.01) {
         ctx.beginPath();
@@ -219,7 +240,7 @@ export function mount(node, sound = (_cue) => {}) {
         ctx.closePath();
         ctx.clip();
       }
-      part(3, -100, -184 + dip + breath, 190, 190 - dip - breath);
+      part(3, -100 - breath * 0.32, -184 + dip - breath, 190 + breath * 0.64, 190 - dip + breath);
       ctx.restore();
       if (arm > 0.01)
         part(
@@ -228,28 +249,28 @@ export function mount(node, sound = (_cue) => {}) {
           -103,
           54,
           111,
-          -(wave ? 1.72 + Math.sin(dt / 145) * 0.31 : 0.26 + 0.75 * reach) * arm,
+          -(groom ? 2.25 + Math.sin(dt / 210) * 0.20 : wave ? 1.72 + Math.sin(dt / 145) * 0.31 : 0.26 + 0.75 * reach) * arm,
           0.5,
           0.07,
         );
-      const tilt = minimal
+      const tilt = calm
         ? 0
         : (look ? Math.sin(dt / 280) * 0.1 : wave ? -0.14 : kind === 'unhappy' ? 0.13 : 0) *
             accent +
-          play * (0.14 + 0.09 * reach);
+          play * (0.14 + 0.09 * reach) + groom * 0.14 + idleSway * 0.012;
       ctx.save();
       ctx.translate(
-        10 + play * 26 + Math.sin(phase / 670) * accent * 5,
-        -242 + dip + breath * 1.5 + play * 14,
+        10 + play * 26 + Math.sin(phase / 670) * accent * 5 + idleSway + groom * 10,
+        -242 + dip - breath * 0.72 + play * 14 + groom * 8,
       );
       ctx.rotate(tilt);
       const head =
         kind === 'alarm'
           ? 2
-          : (kind === 'unhappy' && dt < 850) || sleep > 0.45 || (!minimal && phase % 4650 < 125)
+          : (kind === 'unhappy' && dt < 850) || sleep > 0.45 || (!calm && (phase % 4650 < 180 || phase % 17300 > 17080))
             ? 1
             : 0;
-      const ear = minimal ? 0 : Math.sin(phase / 84) * 0.073 * (look || phase % 6040 < 450 ? 1 : 0);
+      const ear = calm ? 0 : Math.sin(phase / 112) * 0.12 * (look || phase % 6040 < 620 ? 1 : 0);
       ctx.save();
       ctx.beginPath();
       ctx.rect(-103, -49, 210, 155);
@@ -279,7 +300,7 @@ export function mount(node, sound = (_cue) => {}) {
     if (sleep > 0.001) {
       ctx.save();
       ctx.globalAlpha = sleep;
-      part(7, 71, 165 + breath, 295, 222 - breath, kind === 'waking' ? -0.08 * wake : 0);
+      part(7, 71 - breath * 0.25, 165 - breath, 295 + breath * 0.5, 222 + breath, kind === 'waking' ? -0.08 * wake : 0);
       ctx.restore();
     }
     if (opacity > 0) {
@@ -324,7 +345,7 @@ export function mount(node, sound = (_cue) => {}) {
     if (kind === 'freeze' && !minimal)
       for (let i = 0; i < 13; i++)
         ellipse(48 + ((i * 139) % 380), 80 + ((i * 51 + phase / 17) % 307), 3, 3, '#c1faff');
-    if (j) {
+    if (j && !j.ambient) {
       const cue =
         dt < 400
           ? {
@@ -350,7 +371,8 @@ export function mount(node, sound = (_cue) => {}) {
   }
   function loop(now) {
     if (document.hidden || hidden) return;
-    if (now - last >= (cat.current ? 1000 / 30 : 64)) {
+    // OBS uses 30 Hz browser sources; a 33.33 ms cutoff can skip alternate frames.
+    if (now - last >= (reduced.matches || document.documentElement.dataset.calm === 'true' ? 100 : 28)) {
       last = now;
       draw(now);
     }
