@@ -1,3 +1,4 @@
+export const ANIMATION_BUILD = 'living-2.2';
 const priority = {
   alarm: 12,
   raid: 10,
@@ -16,13 +17,14 @@ const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 export class Cat {
   constructor(now) {
     this.last = this.lastValidChatAt = now;
+    this.restAt = now;
     this.generation = 0;
     this.next = 0;
     this.queue = [];
     this.ids = new Map();
     this.state = 'IDLE';
     this.current = null;
-    this.ambientAt = now + 6500;
+    this.ambientAt = now + 3000;
     this.ambientIndex = 0;
   }
   stop(paused = false) {
@@ -39,7 +41,7 @@ export class Cat {
       this.ids.set(id, now);
       if (this.ids.size > 128) this.ids.delete(this.ids.keys().next().value);
     }
-    const wake = now - this.last >= 90000;
+    const wake = now - Math.max(this.last, this.restAt) >= 90000;
     this.last = now;
     if (kind === 'chat') {
       this.lastValidChatAt = now;
@@ -78,11 +80,20 @@ export class Cat {
     if (this.current?.end <= now) this.current = null;
     this.queue = this.queue.filter((x) => x.expires > now);
     if (!this.current && this.queue.length && now >= this.next) this.start(this.queue.shift(), now);
-    if (this.ambientAt === null) this.ambientAt = now + 6500;
+    if (this.ambientAt === null) this.ambientAt = now + 3000;
+    const idleFor = now - Math.max(this.last, this.restAt);
+    // A resting companion wakes on its own after 25 seconds of sleep.
+    // This local cycle does not update chat activity or generate any rewards.
+    if (ambientEnabled && !this.current && !this.queue.length && idleFor >= 115000) {
+      this.restAt = now;
+      this.current = { kind: 'stretch', ambient: true, ordered: false, rank: 0,
+        duration: 3400, start: now, waking: 1700, end: now + 3400, generation: ++this.generation };
+      this.ambientAt = now + 7800;
+    }
     // Local silent idle actions are deliberately independent of chat activity and
     // cannot keep the cat awake, delay an ordered effect, or generate rewards.
     if (ambientEnabled && !this.current && !this.queue.length &&
-        now >= this.ambientAt && now >= this.next && now - this.last < 80000) {
+        now >= this.ambientAt && now >= this.next && now - Math.max(this.last, this.restAt) < 80000) {
       const kinds = ['curious', 'four_paw_step', 'groom', 'stretch', 'tail_twitch', 'paw_idle'];
       const kind = kinds[this.ambientIndex++ % kinds.length];
       const duration = kind === 'four_paw_step' ? 5200 : kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
@@ -107,7 +118,7 @@ export class Cat {
               : c.kind === 'four_paw_step' ? 'WALK' : 'LOOK';
       return this.state === 'WAKING' ? 'waking' : c.kind;
     }
-    const idle = now - this.last;
+    const idle = now - Math.max(this.last, this.restAt);
     this.state = idle >= 90000 ? 'SLEEP' : idle >= 87500 ? 'SETTLE' : 'IDLE';
     return idle >= 90000 ? 'sleep' : idle >= 15000 ? 'idle' : 'active';
   }
@@ -129,7 +140,7 @@ export function scene(cat, now, ambientEnabled = true) {
       : kind === 'waking'
         ? 1 - ease(wake * 2.3)
         : !j
-          ? ease((now - cat.last - 87500) / 2500)
+          ? ease((now - Math.max(cat.last, cat.restAt) - 87500) / 2500)
           : 0;
   const reach = (1 - Math.cos(Math.max(0, dt - 1880) / 285)) / 2;
   return { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach };
@@ -199,7 +210,14 @@ export function mount(node, sound = (_cue) => {}) {
     canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d'),
     reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Windows reduced-motion preferences are for the local desktop UI.
+  // A dedicated OBS broadcast source is animated unless explicitly calmed.
+  const obsSource = location.hostname === '127.0.0.1' &&
+    ['/all', '/cat'].includes(location.pathname);
+  const calmRequested = () => document.documentElement.dataset.calm === 'true' ||
+    (!obsSource && reduced.matches);
   canvas.width = canvas.height = 512;
+  node.dataset.animationBuild = ANIMATION_BUILD;
   canvas.setAttribute('aria-label', 'Белый кот на бирюзовой подушке');
   node.replaceChildren(canvas);
   const img = new Image();
@@ -261,7 +279,7 @@ export function mount(node, sound = (_cue) => {}) {
   }
   function draw(now) {
     if (!img.naturalWidth || !img.complete) return;
-    const minimal = reduced.matches || document.documentElement.dataset.calm === 'true';
+    const minimal = calmRequested();
     if (minimal && cat.current?.ambient) cat.current = null;
     const { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach } = scene(cat, now, !minimal);
     node.dataset.pose = kind;
@@ -271,11 +289,11 @@ export function mount(node, sound = (_cue) => {}) {
       look = ['chat', 'radio', 'raid', 'bits', 'curious'].includes(kind),
       wave = ['follow', 'sub', 'gift', 'redeem', 'pet', 'paw_idle'].includes(kind);
     // 3.8 s awake, 4.8 s asleep; chest expands around a stable base.
-    const breath = calm ? 0 : Math.sin(phase / (kind === 'sleep' ? 760 : 605)) * (kind === 'sleep' ? 8 : 9),
+    const breath = calm ? 0 : Math.sin(phase / (kind === 'sleep' ? 760 : 605)) * (kind === 'sleep' ? 10 : 12),
       wind = calm ? 0 : Math.sin(phase / 650);
     const accent = j ? ease(dt / (j.ambient ? 480 : 230)) * ease(left / (j.ambient ? 530 : 350)) : 0;
     const groom = kind === 'groom' ? accent : 0;
-    const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 2.8;
+    const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 4;
     const gait = kind === 'four_paw_step' && !calm ? fourPawPose(dt, j.duration) : null;
     const mix = gait?.mix || 0;
     const elapsed = furAt ? (now - furAt) / 1000 : 0;
@@ -480,7 +498,7 @@ export function mount(node, sound = (_cue) => {}) {
   function loop(now) {
     if (document.hidden || hidden) return;
     // OBS uses 30 Hz browser sources; a 33.33 ms cutoff can skip alternate frames.
-    if (now - last >= (reduced.matches || document.documentElement.dataset.calm === 'true' ? 100 : 28)) {
+    if (now - last >= (calmRequested() ? 100 : 28)) {
       last = now;
       draw(now);
     }
