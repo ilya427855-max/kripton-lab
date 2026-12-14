@@ -1,4 +1,4 @@
-export const ANIMATION_BUILD = 'living-2.4';
+export const ANIMATION_BUILD = 'living-2.5';
 const priority = {
   alarm: 12,
   raid: 10,
@@ -23,15 +23,12 @@ export class Cat {
     this.ids = new Map();
     this.state = 'IDLE';
     this.current = null;
-    this.ambientAt = now + 3000;
-    this.ambientIndex = 0;
   }
   stop(paused = false) {
     this.generation++;
     this.queue = [];
     this.current = null;
     this.next = 0;
-    this.ambientAt = null;
     this.state = paused ? 'PAUSED' : 'IDLE';
   }
   send(kind, now, duration = 1800, id = '', ordered = false) {
@@ -72,28 +69,15 @@ export class Cat {
       end: now + job.duration + (job.ordered ? 0 : waking),
     };
     this.next = now + 5000;
-    this.ambientAt = this.current.end + 6500 + Math.random() * 4500;
   }
   pose(now, ambientEnabled = true) {
     if (this.state === 'PAUSED') return 'paused';
     if (this.current?.end <= now) this.current = null;
     this.queue = this.queue.filter((x) => x.expires > now);
     if (!this.current && this.queue.length && now >= this.next) this.start(this.queue.shift(), now);
-    if (this.ambientAt === null) this.ambientAt = now + 3000;
-    // Sleep is latched to actual chat activity, never to an idle timer.
-    // Twitch alerts and purchased effects can briefly play without extending
-    // the chat inactivity clock. Ambient activities never wake the cat.
-    // Local silent idle actions are deliberately independent of chat activity and
-    // cannot keep the cat awake, delay an ordered effect, or generate rewards.
-    if (ambientEnabled && !this.current && !this.queue.length &&
-        now >= this.ambientAt && now >= this.next && now - this.lastValidChatAt < 80000) {
-      const kinds = ['curious', 'stretch', 'groom', 'tail_twitch', 'paw_idle'];
-      const kind = kinds[this.ambientIndex++ % kinds.length];
-      const duration = kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
-      this.current = { kind, ambient: true, ordered: false, rank: 0,
-        duration, start: now, waking: 0, end: now + duration, generation: ++this.generation };
-      this.ambientAt = now + duration + 6500 + Math.random() * 5000;
-    }
+    // Idle is passive: no autonomous gestures, stretching or paw lifts.
+    // Only actual events may start a reaction; sleep stays latched to chat.
+    if (this.current?.ambient) this.current = null;
     const c = this.current;
     if (c) {
       const dt = now - c.start;
@@ -250,12 +234,12 @@ export function mount(node, sound = (_cue) => {}) {
     const calm = minimal || kind === 'paused';
     const phase = calm ? 0 : now,
       look = ['chat', 'radio', 'raid', 'bits', 'curious'].includes(kind),
-      wave = ['follow', 'sub', 'gift', 'redeem', 'pet', 'paw_idle'].includes(kind);
+      wave = !!j && !j.ambient && ['follow', 'sub', 'gift', 'redeem', 'pet'].includes(kind);
     // 3.8 s awake, 4.8 s asleep; chest expands around a stable base.
     const breath = calm ? 0 : Math.sin(phase / (kind === 'sleep' ? 760 : 605)) * (kind === 'sleep' ? 10 : 12),
       wind = calm ? 0 : Math.sin(phase / 650);
     const accent = j ? ease(dt / (j.ambient ? 480 : 230)) * ease(left / (j.ambient ? 530 : 350)) : 0;
-    const groom = kind === 'groom' ? accent : 0;
+    const groom = 0;
     const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 4;
     const elapsed = furAt ? (now - furAt) / 1000 : 0;
     furAt = now;
@@ -298,7 +282,7 @@ export function mount(node, sound = (_cue) => {}) {
         0.89,
         true,
       );
-      const arm = wave ? accent : Math.max(play, groom);
+      const arm = j && !j.ambient ? (wave ? accent : play) : 0;
       ctx.save();
       if (arm > 0.01) {
         ctx.beginPath();
