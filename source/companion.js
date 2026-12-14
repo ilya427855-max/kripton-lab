@@ -83,9 +83,9 @@ export class Cat {
     // cannot keep the cat awake, delay an ordered effect, or generate rewards.
     if (ambientEnabled && !this.current && !this.queue.length &&
         now >= this.ambientAt && now >= this.next && now - this.last < 80000) {
-      const kinds = ['curious', 'groom', 'stretch', 'tail_twitch', 'paw_idle'];
+      const kinds = ['curious', 'four_paw_step', 'groom', 'stretch', 'tail_twitch', 'paw_idle'];
       const kind = kinds[this.ambientIndex++ % kinds.length];
-      const duration = kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
+      const duration = kind === 'four_paw_step' ? 5200 : kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
       this.current = { kind, ambient: true, ordered: false, rank: 0,
         duration, start: now, waking: 0, end: now + duration, generation: ++this.generation };
       this.ambientAt = now + duration + 6500 + Math.random() * 5000;
@@ -104,7 +104,7 @@ export class Cat {
                 : now > c.end - 2000
                   ? 'RETURN_HOME'
                   : 'PLAY_EFFECT'
-              : 'LOOK';
+              : c.kind === 'four_paw_step' ? 'WALK' : 'LOOK';
       return this.state === 'WAKING' ? 'waking' : c.kind;
     }
     const idle = now - this.last;
@@ -134,6 +134,54 @@ export function scene(cat, now, ambientEnabled = true) {
   const reach = (1 - Math.cos(Math.max(0, dt - 1880) / 285)) / 2;
   return { kind, j, dt, left, step, cushion, opacity, play, sleep, wake, reach };
 }
+// Two-bone IK in the cat's local coordinate system. Lengths are fixed;
+// each foot has its own phase, so the rear and front joints do not move as one.
+export function solveLeg(hx, hy, tx, ty, upper, lower, bend) {
+  const dx = tx - hx, dy = ty - hy;
+  const raw = Math.hypot(dx, dy);
+  const d = Math.max(Math.abs(upper - lower) + 0.1, Math.min(upper + lower - 0.1, raw));
+  const ux = raw > 0.001 ? dx / raw : 0, uy = raw > 0.001 ? dy / raw : 1;
+  const a = (upper * upper - lower * lower + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, upper * upper - a * a)) * bend;
+  return { hip: [hx, hy], knee: [hx + ux * a - uy * h, hy + uy * a + ux * h],
+    foot: [hx + ux * d, hy + uy * d] };
+}
+
+export function fourPawPose(dt, duration) {
+  const mix = ease(dt / 420) * ease((duration - dt) / 480);
+  const cycle = Math.max(0, dt - 420) / 920;
+  const travel = Math.sin(Math.PI * 2 * Math.max(0, dt - 420) / Math.max(1, duration - 900)) * 17 * mix;
+  const bob = -3.5 * (1 - Math.cos(cycle * Math.PI * 4)) * mix;
+  const legs = [];
+  // A short, forward-facing weight-shift/step on the cushion, not screen roaming.
+  for (const [side, rear, offset] of [[-1, true, 0], [1, true, .5], [-1, false, .25], [1, false, .75]]) {
+    const p = (cycle + offset) % 1;
+    const swing = p >= .60 ? ease((p - .60) / .40) : 0;
+    const stride = (p < .60 ? 1 - 2 * p / .60 : -1 + 2 * swing) * (rear ? 9 : 13) * mix;
+    const lift = p >= .60 ? Math.sin(Math.PI * swing) * (rear ? 12 : 20) * mix : 0;
+    const hipX = side * (rear ? 61 : 30);
+    const hipY = rear ? -71 : -102;
+    const footX = side * (rear ? 81 : 43) + stride - travel * .5;
+    const footY = (rear ? -12 : 4) - lift - bob;
+    const leg = solveLeg(hipX, hipY, footX, footY, rear ? 40 : 58, rear ? 42 : 58, side);
+    legs.push({ ...leg, rear, side });
+  }
+  return { mix, travel, bob, legs };
+}
+
+// Damped secondary motion. Substeps and clamped elapsed time prevent
+// runaway movement after OBS hides the browser source or the tab stalls.
+export function springStep(s, target, seconds, stiffness = 100, damping = 15) {
+  let dt = Math.max(0, Math.min(.08, seconds));
+  while (dt > 0.000001) {
+    const h = Math.min(dt, 1 / 120);
+    s.v += (stiffness * (target - s.x) - damping * s.v) * h;
+    s.x += s.v * h;
+    dt -= h;
+  }
+  return s.x;
+}
+
 // Source rectangles on the transparent 1254-unit illustrated master.
 const parts = [
   [2, 1, 413, 380],
@@ -160,16 +208,51 @@ export function mount(node, sound = (_cue) => {}) {
     last = 0,
     noted = '',
     hidden = false;
-  const part = (i, x, y, w, h, angle = 0, ax = 0.5, ay = 0.5, flip = false) => {
+  let furAt = 0;
+  const chestSpring = { x: 0, v: 0 }, tailSpring = { x: 0, v: 0 };
+  const part = (i, x, y, w, h, angle = 0, ax = 0.5, ay = 0.5, flip = false, warp = null, crop = 1) => {
     const [l, t, a, b] = parts[i],
       scale = img.naturalWidth / 1254;
     ctx.save();
     ctx.translate(x + w * ax, y + h * ay);
     ctx.rotate(angle);
     if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(img, l * scale, t * scale, a * scale, b * scale, -w * ax, -h * ay, w, h);
+    if (!warp || Math.abs(warp.amount) < .08) {
+      ctx.drawImage(img, l * scale, t * scale, a * scale, b * scale * crop, -w * ax, -h * ay, w, h);
+    } else {
+      // Locally deform the raster fur, without scaling the face or the whole cat.
+      // Contiguous horizontal strips keep the original painted texture.
+      const n = 12;
+      for (let j = 0; j < n; j++) {
+        const q = (j + .5) / n;
+        const f = warp.rootBottom ? (1 - q) ** 2 : Math.sin(Math.PI * q) ** 2;
+        const shift = warp.amount * f;
+        const swell = warp.rootBottom ? 0 : Math.abs(warp.amount) * f * .40;
+        ctx.drawImage(img, l * scale, (t + b * crop * j / n) * scale, a * scale, b * crop * scale / n,
+          -w * ax + shift - swell / 2, -h * ay + h * j / n, w + swell, h / n);
+      }
+    }
     ctx.restore();
   };
+  // The atlas contains one separate painted paw. Its upper/lower texture
+  // segments are reused for four independently posed limbs until bespoke
+  // hind-leg and standing-body artwork is supplied.
+  function segment(from, to, width, start, end, flip, overlap) {
+    const [l, t, a, b] = parts[4], scale = img.naturalWidth / 1254;
+    const dx = to[0] - from[0], dy = to[1] - from[1], length = Math.hypot(dx, dy);
+    ctx.save();
+    ctx.translate(from[0], from[1]);
+    ctx.rotate(-Math.atan2(dx, dy));
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, l * scale, (t + b * start) * scale, a * scale, b * (end - start) * scale,
+      -width / 2, -overlap, width, length + overlap * 2);
+    ctx.restore();
+  }
+  function drawLeg(leg) {
+    const width = leg.rear ? 42 : 48;
+    segment(leg.hip, leg.knee, width, .02, .61, leg.side < 0, 7);
+    segment(leg.knee, leg.foot, width * .94, .43, .99, leg.side < 0, 6);
+  }
   function ellipse(x, y, w, h, c) {
     ctx.fillStyle = c;
     ctx.beginPath();
@@ -193,8 +276,18 @@ export function mount(node, sound = (_cue) => {}) {
     const accent = j ? ease(dt / (j.ambient ? 480 : 230)) * ease(left / (j.ambient ? 530 : 350)) : 0;
     const groom = kind === 'groom' ? accent : 0;
     const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 2.8;
-    const x = 216 - 44 * step,
-      y = 358 + 50 * step;
+    const gait = kind === 'four_paw_step' && !calm ? fourPawPose(dt, j.duration) : null;
+    const mix = gait?.mix || 0;
+    const elapsed = furAt ? (now - furAt) / 1000 : 0;
+    furAt = now;
+    if (calm) {
+      chestSpring.x = chestSpring.v = tailSpring.x = tailSpring.v = 0;
+    } else {
+      springStep(chestSpring, breath * .32 + (gait?.bob || 0) * .65 + groom * 2, elapsed, 100, 15);
+      springStep(tailSpring, wind * 6 + (gait?.travel || 0) * .28 + accent * Math.sin(dt / 190) * 4, elapsed, 75, 12);
+    }
+    const x = 216 - 44 * step + (gait?.travel || 0),
+      y = 358 + 50 * step + (gait?.bob || 0);
     const bell = kind === 'nano_mint';
     ctx.setTransform(512 / 480, 0, 0, 512 / 480, 0, 0);
     ctx.clearRect(0, 0, 480, 480);
@@ -225,6 +318,7 @@ export function mount(node, sound = (_cue) => {}) {
         0.8,
         0.89,
         true,
+        { amount: tailSpring.x, rootBottom: true },
       );
       const arm = wave ? accent : Math.max(play, groom);
       ctx.save();
@@ -240,8 +334,20 @@ export function mount(node, sound = (_cue) => {}) {
         ctx.closePath();
         ctx.clip();
       }
-      part(3, -100 - breath * 0.32, -184 + dip - breath, 190 + breath * 0.64, 190 - dip + breath);
+      ctx.globalAlpha *= 1 - mix;
+      part(3, -100 - breath * 0.32, -184 + dip - breath, 190 + breath * 0.64, 190 - dip + breath,
+        0, .5, .5, false, { amount: chestSpring.x, rootBottom: false });
       ctx.restore();
+      if (gait && mix > .001) {
+        ctx.save();
+        ctx.globalAlpha *= mix;
+        // Far/hind legs behind the cropped chest, near/front legs in front.
+        for (const leg of gait.legs.filter(l => l.rear)) drawLeg(leg);
+        part(3, -95 - breath * .32, -184 - breath, 180 + breath * .64, 152 + breath,
+          0, .5, .5, false, { amount: chestSpring.x, rootBottom: false }, .76);
+        for (const leg of gait.legs.filter(l => !l.rear)) drawLeg(leg);
+        ctx.restore();
+      }
       if (arm > 0.01)
         part(
           4,
@@ -300,7 +406,9 @@ export function mount(node, sound = (_cue) => {}) {
     if (sleep > 0.001) {
       ctx.save();
       ctx.globalAlpha = sleep;
-      part(7, 71 - breath * 0.25, 165 - breath, 295 + breath * 0.5, 222 + breath, kind === 'waking' ? -0.08 * wake : 0);
+      part(7, 71 - breath * 0.25, 165 - breath, 295 + breath * 0.5, 222 + breath,
+        kind === 'waking' ? -0.08 * wake : 0, .5, .5, false,
+        { amount: chestSpring.x * .45, rootBottom: false });
       ctx.restore();
     }
     if (opacity > 0) {
