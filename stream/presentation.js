@@ -38,7 +38,8 @@ let audio,
   active = '',
   stop = -1,
   last = 0,
-  queue = [];
+  queue = [],
+  catCleared = false;
 const sounds = [0, 1, 2].map((i) => {
   const sound = new Audio('/radio' + i + '.wav');
   sound.preload = 'auto';
@@ -52,7 +53,7 @@ function clear() {
   by('aside').textContent = '';
   by('#ice').classList.remove('freeze');
 }
-function reset() {
+function reset(forceCat = false) {
   clear();
   clearTimeout(fade);
   clearTimeout(hud);
@@ -62,7 +63,13 @@ function reset() {
   previousCue?.pause();
   hud = 0;
   queue = [];
-  cat?.stop();
+  // A blocked relay sends clear on every poll. Do not continually cancel
+  // the silent local idle animation; cancel server-driven work once per
+  // disconnect/clear episode (or when the operator issues a new stop).
+  if (forceCat === true || !catCleared) {
+    cat?.stop();
+    catCleared = true;
+  }
   by('section').hidden = true;
   by('#ice').className = '';
 }
@@ -106,10 +113,11 @@ async function message(x) {
     return;
   }
   if (x.clear || x.stop !== stop) {
-    reset();
-    stop = x.stop;
+    reset(x.stop !== undefined && x.stop !== stop);
+    if (x.stop !== undefined) stop = x.stop;
     if (x.clear) return;
   }
+  catCleared = false;
 
   const s = (settings = {
     catScale: 1,
@@ -227,9 +235,9 @@ async function message(x) {
 const events = new EventSource('/events/' + channel);
 events.onmessage = (e) => {
   last = Date.now();
-  message(JSON.parse(e.data)).catch(reset);
+  message(JSON.parse(e.data)).catch(() => reset());
 };
-events.onerror = reset;
+events.onerror = () => reset();
 setInterval(() => {
   if (Date.now() - last > 20000) reset();
 }, 5000);
