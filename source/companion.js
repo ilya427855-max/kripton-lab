@@ -1,4 +1,4 @@
-export const ANIMATION_BUILD = 'living-2.2';
+export const ANIMATION_BUILD = 'living-2.3';
 const priority = {
   alarm: 12,
   raid: 10,
@@ -94,9 +94,9 @@ export class Cat {
     // cannot keep the cat awake, delay an ordered effect, or generate rewards.
     if (ambientEnabled && !this.current && !this.queue.length &&
         now >= this.ambientAt && now >= this.next && now - Math.max(this.last, this.restAt) < 80000) {
-      const kinds = ['curious', 'four_paw_step', 'groom', 'stretch', 'tail_twitch', 'paw_idle'];
+      const kinds = ['curious', 'stretch', 'groom', 'tail_twitch', 'paw_idle'];
       const kind = kinds[this.ambientIndex++ % kinds.length];
-      const duration = kind === 'four_paw_step' ? 5200 : kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
+      const duration = kind === 'stretch' ? 3200 : kind === 'groom' ? 3800 : 2700;
       this.current = { kind, ambient: true, ordered: false, rank: 0,
         duration, start: now, waking: 0, end: now + duration, generation: ++this.generation };
       this.ambientAt = now + duration + 6500 + Math.random() * 5000;
@@ -115,7 +115,7 @@ export class Cat {
                 : now > c.end - 2000
                   ? 'RETURN_HOME'
                   : 'PLAY_EFFECT'
-              : c.kind === 'four_paw_step' ? 'WALK' : 'LOOK';
+              : 'LOOK';
       return this.state === 'WAKING' ? 'waking' : c.kind;
     }
     const idle = now - Math.max(this.last, this.restAt);
@@ -228,49 +228,19 @@ export function mount(node, sound = (_cue) => {}) {
     hidden = false;
   let furAt = 0;
   const chestSpring = { x: 0, v: 0 }, tailSpring = { x: 0, v: 0 };
-  const part = (i, x, y, w, h, angle = 0, ax = 0.5, ay = 0.5, flip = false, warp = null, crop = 1) => {
-    const [l, t, a, b] = parts[i],
-      scale = img.naturalWidth / 1254;
+  // Continuous raster drawing avoids horizontal seams at fractional pixels.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const part = (i, x, y, w, h, angle = 0, ax = 0.5, ay = 0.5, flip = false) => {
+    const [l, t, a, b] = parts[i];
+    const scale = img.naturalWidth / 1254;
     ctx.save();
     ctx.translate(x + w * ax, y + h * ay);
     ctx.rotate(angle);
     if (flip) ctx.scale(-1, 1);
-    if (!warp || Math.abs(warp.amount) < .08) {
-      ctx.drawImage(img, l * scale, t * scale, a * scale, b * scale * crop, -w * ax, -h * ay, w, h);
-    } else {
-      // Locally deform the raster fur, without scaling the face or the whole cat.
-      // Contiguous horizontal strips keep the original painted texture.
-      const n = 12;
-      for (let j = 0; j < n; j++) {
-        const q = (j + .5) / n;
-        const f = warp.rootBottom ? (1 - q) ** 2 : Math.sin(Math.PI * q) ** 2;
-        const shift = warp.amount * f;
-        const swell = warp.rootBottom ? 0 : Math.abs(warp.amount) * f * .40;
-        ctx.drawImage(img, l * scale, (t + b * crop * j / n) * scale, a * scale, b * crop * scale / n,
-          -w * ax + shift - swell / 2, -h * ay + h * j / n, w + swell, h / n);
-      }
-    }
+    ctx.drawImage(img, l * scale, t * scale, a * scale, b * scale, -w * ax, -h * ay, w, h);
     ctx.restore();
   };
-  // The atlas contains one separate painted paw. Its upper/lower texture
-  // segments are reused for four independently posed limbs until bespoke
-  // hind-leg and standing-body artwork is supplied.
-  function segment(from, to, width, start, end, flip, overlap) {
-    const [l, t, a, b] = parts[4], scale = img.naturalWidth / 1254;
-    const dx = to[0] - from[0], dy = to[1] - from[1], length = Math.hypot(dx, dy);
-    ctx.save();
-    ctx.translate(from[0], from[1]);
-    ctx.rotate(-Math.atan2(dx, dy));
-    if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(img, l * scale, (t + b * start) * scale, a * scale, b * (end - start) * scale,
-      -width / 2, -overlap, width, length + overlap * 2);
-    ctx.restore();
-  }
-  function drawLeg(leg) {
-    const width = leg.rear ? 42 : 48;
-    segment(leg.hip, leg.knee, width, .02, .61, leg.side < 0, 7);
-    segment(leg.knee, leg.foot, width * .94, .43, .99, leg.side < 0, 6);
-  }
   function ellipse(x, y, w, h, c) {
     ctx.fillStyle = c;
     ctx.beginPath();
@@ -294,18 +264,16 @@ export function mount(node, sound = (_cue) => {}) {
     const accent = j ? ease(dt / (j.ambient ? 480 : 230)) * ease(left / (j.ambient ? 530 : 350)) : 0;
     const groom = kind === 'groom' ? accent : 0;
     const idleSway = calm || j ? 0 : Math.sin(phase / 1500) * 4;
-    const gait = kind === 'four_paw_step' && !calm ? fourPawPose(dt, j.duration) : null;
-    const mix = gait?.mix || 0;
     const elapsed = furAt ? (now - furAt) / 1000 : 0;
     furAt = now;
     if (calm) {
       chestSpring.x = chestSpring.v = tailSpring.x = tailSpring.v = 0;
     } else {
-      springStep(chestSpring, breath * .32 + (gait?.bob || 0) * .65 + groom * 2, elapsed, 100, 15);
-      springStep(tailSpring, wind * 6 + (gait?.travel || 0) * .28 + accent * Math.sin(dt / 190) * 4, elapsed, 75, 12);
+      springStep(chestSpring, breath * .32 + groom * 2, elapsed, 100, 15);
+      springStep(tailSpring, wind * 6 + accent * Math.sin(dt / 190) * 4, elapsed, 75, 12);
     }
-    const x = 216 - 44 * step + (gait?.travel || 0),
-      y = 358 + 50 * step + (gait?.bob || 0);
+    const x = 216 - 44 * step,
+      y = 358 + 50 * step;
     const bell = kind === 'nano_mint';
     ctx.setTransform(512 / 480, 0, 0, 512 / 480, 0, 0);
     ctx.clearRect(0, 0, 480, 480);
@@ -332,11 +300,10 @@ export function mount(node, sound = (_cue) => {}) {
         -160,
         143,
         174,
-        -0.12 + wind * 0.19 + accent * Math.sin(dt / 215) * (kind === 'tail_twitch' ? 0.32 : 0.15),
+        -0.12 + wind * 0.15 + tailSpring.x * .016 + accent * Math.sin(dt / 215) * (kind === 'tail_twitch' ? 0.27 : 0.13),
         0.8,
         0.89,
         true,
-        { amount: tailSpring.x, rootBottom: true },
       );
       const arm = wave ? accent : Math.max(play, groom);
       ctx.save();
@@ -352,20 +319,10 @@ export function mount(node, sound = (_cue) => {}) {
         ctx.closePath();
         ctx.clip();
       }
-      ctx.globalAlpha *= 1 - mix;
-      part(3, -100 - breath * 0.32, -184 + dip - breath, 190 + breath * 0.64, 190 - dip + breath,
-        0, .5, .5, false, { amount: chestSpring.x, rootBottom: false });
+      // Preserve the painted sitting anatomy; no duplicated limb textures.
+      const chestWidth = breath * .64 + chestSpring.x * .4;
+      part(3, -100 - chestWidth / 2, -184 + dip - breath, 190 + chestWidth, 190 - dip + breath);
       ctx.restore();
-      if (gait && mix > .001) {
-        ctx.save();
-        ctx.globalAlpha *= mix;
-        // Far/hind legs behind the cropped chest, near/front legs in front.
-        for (const leg of gait.legs.filter(l => l.rear)) drawLeg(leg);
-        part(3, -95 - breath * .32, -184 - breath, 180 + breath * .64, 152 + breath,
-          0, .5, .5, false, { amount: chestSpring.x, rootBottom: false }, .76);
-        for (const leg of gait.legs.filter(l => !l.rear)) drawLeg(leg);
-        ctx.restore();
-      }
       if (arm > 0.01)
         part(
           4,
@@ -394,24 +351,9 @@ export function mount(node, sound = (_cue) => {}) {
           : (kind === 'unhappy' && dt < 850) || sleep > 0.45 || (!calm && (phase % 4650 < 180 || phase % 17300 > 17080))
             ? 1
             : 0;
-      const ear = calm ? 0 : Math.sin(phase / 112) * 0.12 * (look || phase % 6040 < 620 ? 1 : 0);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(-103, -49, 210, 155);
-      ctx.clip();
-      part(head, -102, -94, 204, 188);
-      ctx.restore();
-      for (let side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(60 * side, -47);
-        ctx.rotate(side * ear);
-        ctx.translate(-60 * side, 47);
-        ctx.beginPath();
-        ctx.rect(side === -1 ? -106 : 0, -108, 106, 61);
-        ctx.clip();
-        part(head, -102, -94, 204, 188);
-        ctx.restore();
-      }
+      const ear = calm ? 0 : Math.sin(phase / 112) * 0.035 * (look || phase % 6040 < 620 ? 1 : 0);
+      // Keep the ears and head together; no clipped horizontal seams.
+      part(head, -102, -94, 204, 188, ear, .5, .7);
       ctx.restore();
       ctx.restore();
     }
@@ -425,8 +367,7 @@ export function mount(node, sound = (_cue) => {}) {
       ctx.save();
       ctx.globalAlpha = sleep;
       part(7, 71 - breath * 0.25, 165 - breath, 295 + breath * 0.5, 222 + breath,
-        kind === 'waking' ? -0.08 * wake : 0, .5, .5, false,
-        { amount: chestSpring.x * .45, rootBottom: false });
+        kind === 'waking' ? -0.08 * wake : 0);
       ctx.restore();
     }
     if (opacity > 0) {
