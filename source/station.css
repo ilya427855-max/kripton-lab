@@ -607,7 +607,9 @@ main#main {
 }
 #detail h2 {
   font-size: 20px;
-  max-width: 69%;
+  max-width: calc(100% - 6rem);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 #detail button {
   border-radius: 10px;

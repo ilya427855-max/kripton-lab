@@ -251,6 +251,9 @@ async function submit(kind, arg = null, retry = false) {
     return;
   }
   const b = retry ? lastAction : { kind, arg, id: crypto.randomUUID() };
+  // A server predating this edition must reject the request rather than charge the old price.
+  if (!retry && (kind === 'capsule' || kind === 'experiment') && arg?.rule)
+    b.version = arg.version;
   lastAction = b;
   try {
     sessionStorage.setItem('kr36-pending', JSON.stringify({ user: me.login, b }));
@@ -552,9 +555,10 @@ function odds(a, w, k, action) {
   wrap.className = 'setup';
   scene(wrap, k);
   const box = el(wrap, 'div');
+  const luck = g.cost_xp === 0;
   const info =
-    g.cost_xp +
-    ' XP · баланс от ' +
+    (luck ? 'Без платы за запуск' : g.cost_xp + ' XP') +
+    ' · баланс от ' +
     g.min_balance_xp +
     ' XP · ' +
     g.daily_cap +
@@ -564,7 +568,12 @@ function odds(a, w, k, action) {
   p(box, info);
   if (w)
     p(box, 'В наличии ' + w.xp + ' XP · осталось попыток ' + Math.max(0, g.daily_cap - w.day[k]));
-  p(box, 'Результат случайный. Можно потерять XP.');
+  p(
+    box,
+    luck
+      ? 'Результат случайный. Можно потерять до ' + g.max_loss_xp + ' XP.'
+      : 'Результат случайный. Можно потерять XP.',
+  );
   const why = reason(w, k);
   if (w?.[k] > status.time) timer(box, w[k]);
   if (w) link(box, 'history', 'Моя история →');
@@ -573,8 +582,9 @@ function odds(a, w, k, action) {
   action(
     box,
     k,
-    (k === 'capsule' ? 'Открыть капсулу' : 'Запустить эксперимент') + ' · ' + g.cost_xp + ' XP',
-    null,
+    (k === 'capsule' ? 'Открыть капсулу' : 'Запустить эксперимент') +
+      (luck ? '' : ' · ' + g.cost_xp + ' XP'),
+    luck ? { rule: g.rule, version: c.recipeVersion, maxLoss: g.max_loss_xp } : null,
     !!why,
   );
 }
@@ -1538,7 +1548,10 @@ function help(a) {
     сайт: 'Ссылка на лабораторию',
     профиль: 'Уровень и звание',
     баланс: 'Запас XP и Kr-36',
-    эксперимент: 'Запуск за ' + (c?.experiment.cost_xp || 'игровые') + ' XP с риском потери',
+    эксперимент:
+      c?.experiment.cost_xp === 0
+        ? 'Без платы за запуск. Можно потерять XP. Подтверждение на сайте.'
+        : 'Запуск за ' + (c?.experiment.cost_xp || 'игровые') + ' XP с риском потери',
     кот: 'Позвать кота',
     топ: 'Рейтинг',
     помощь: 'Ссылка на справку',
@@ -1582,7 +1595,7 @@ function help(a) {
     ],
     [
       'Какие правила?',
-      'Используй свой профиль Twitch. Не автоматизируй действия. Перед подтверждением проверь цену попытки. В капсуле и эксперименте можно потерять игровые XP.',
+      'Используй свой профиль Twitch. Не автоматизируй действия. Перед подтверждением проверь условия. В капсуле и эксперименте можно потерять игровые XP.',
     ],
     [
       'Что делать, если пропала связь?',
@@ -1619,8 +1632,18 @@ function render() {
         if (['capsule', 'experiment', 'recycle', 'craft', 'buy'].includes(kind)) {
           const d = detail(label);
           if (kind === 'capsule' || kind === 'experiment') {
-            p(d, 'Цена ' + c[kind].cost_xp + ' XP · в наличии ' + w.xp + ' XP');
-            p(d, 'Можно потерять до ' + c[kind].cost_xp + ' XP. Уровень сохранится.');
+            const price = c[kind].cost_xp;
+            p(
+              d,
+              (price ? 'Цена ' + price + ' XP' : 'Без платы за запуск') +
+                ' · в наличии ' +
+                w.xp +
+                ' XP',
+            );
+            p(
+              d,
+              'Можно потерять до ' + (price || c[kind].max_loss_xp) + ' XP. Уровень сохранится.',
+            );
           } else
             p(
               d,
@@ -1879,8 +1902,14 @@ function render() {
         save();
       };
     }
-    if (w && !w.settings.risk)
-      btn(b, 'Восстановить доступ к платным попыткам', () => submit('pause', false));
+    if (w)
+      btn(
+        b,
+        w.settings.risk
+          ? 'Приостановить попытки с риском потери XP'
+          : 'Разрешить попытки с риском потери XP',
+        () => submit('pause', !!w.settings.risk),
+      );
     btn(b, 'Как это работает', () => tour());
     if (w) {
       const q = group(a, 'Публичный профиль и рейтинги');
