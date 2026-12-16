@@ -900,10 +900,19 @@ export function mountCore(host, opt) {
           const row = node(list, 'article');
           if (x.avatar) {
             const img = node(row, 'img');
-            img.src = x.avatar;
             img.alt = '';
             img.width = 32;
             img.height = 32;
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.referrerPolicy = 'no-referrer';
+            img.onerror = () => {
+              const initial = document.createElement('span');
+              initial.className = 'rx-avatar';
+              initial.textContent = x.login[0].toUpperCase();
+              img.replaceWith(initial);
+            };
+            img.src = x.avatar;
           } else node(row, 'span', x.login[0].toUpperCase(), 'rx-avatar');
           node(row, 'strong', x.place + '. ' + x.login + ' · ' + x.score);
           if (x.title) node(row, 'small', ' ' + x.title);

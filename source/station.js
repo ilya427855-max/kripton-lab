@@ -8,6 +8,7 @@ const delivery = {
   uncertain: 'Уточняется',
   leased: 'Ожидает показа',
 };
+import { symbol, initials, prepareFrame } from './orbit.js';
 import { mount } from './companion.js';
 import { weather, prefs, play, save, silence } from './climate.js';
 const origin = 'https://kripton-lab-admin.ilya427855.workers.dev';
@@ -122,7 +123,8 @@ async function bindSession(bearer) {
     return bearer;
   }
   try {
-    const proof = JSON.stringify([location.origin, 'device', 'Bearer ' + bearer]);
+    const remember = '30d';
+    const proof = JSON.stringify([location.origin, 'device', 'Bearer ' + bearer, remember]);
     const signature = base64(
       await crypto.subtle.sign(
         { name: 'ECDSA', hash: 'SHA-256' },
@@ -130,7 +132,7 @@ async function bindSession(bearer) {
         new TextEncoder().encode(proof),
       ),
     );
-    await api('device', { pub: device.pub, signature }, bearer);
+    await api('device', { pub: device.pub, signature, remember }, bearer);
     return device;
   } catch (error) {
     // A lost response can still mean the binding committed. Prove possession before falling back.
@@ -200,6 +202,8 @@ window.addEventListener('message', async (e) => {
   ++request;
   try {
     token = await bindSession(e.data.kr36);
+    lastRanking = null;
+    views.clear();
     await refresh(
       typeof token === 'string'
         ? 'Браузер не сохранил вход. После обновления потребуется войти снова.'
@@ -223,6 +227,8 @@ async function logout() {
     }
     ++request;
     token = '';
+    lastRanking = null;
+    views.clear();
     me = messages = lastAction = null;
     if (previous.pub) await deviceStore('clear', previous).catch(() => {});
     changes?.postMessage('logout');
@@ -235,7 +241,17 @@ async function logout() {
 $('refresh7').onclick = () => refresh();
 $('capsule-btn').onclick = () => go('capsule');
 function notice(message) {
-  $('notice7').textContent = message;
+  const area = $('notice7');
+  delete area.dataset.receipt;
+  area.textContent = message;
+}
+function completedNotice() {
+  const area = $('notice7');
+  if (!area.textContent || lastAction || !connected) return;
+  area.dataset.receipt = 'true';
+  const dismiss = btn(area, '', () => notice(''), false, 'dismiss');
+  dismiss.setAttribute('aria-label', 'Закрыть результат');
+  symbol(dismiss, 'close');
 }
 async function submit(kind, arg = null, retry = false) {
   if (!token) return login();
@@ -252,8 +268,7 @@ async function submit(kind, arg = null, retry = false) {
   }
   const b = retry ? lastAction : { kind, arg, id: crypto.randomUUID() };
   // A server predating this edition must reject the request rather than charge the old price.
-  if (!retry && (kind === 'capsule' || kind === 'experiment') && arg?.rule)
-    b.version = arg.version;
+  if (!retry && (kind === 'capsule' || kind === 'experiment') && arg?.rule) b.version = arg.version;
   lastAction = b;
   try {
     sessionStorage.setItem('kr36-pending', JSON.stringify({ user: me.login, b }));
@@ -293,10 +308,16 @@ async function submit(kind, arg = null, retry = false) {
       }[kind] || 'chat',
     );
     const msg = receipt(r);
+    const receiptRoute = location.hash;
 
     offset = from = 0;
     await refresh(msg);
-    if (connected) {
+    if (connected && $('notice7').textContent === msg) {
+      if (receiptRoute !== location.hash) {
+        notice('');
+        return;
+      }
+      completedNotice();
       if (!retry) animateResult(r);
       $('notice7').scrollIntoView({ block: 'nearest' });
     }
@@ -778,10 +799,12 @@ function shop(a, w, action) {
 }
 function face(a, user) {
   const b = el(a, 'span', user.login.slice(0, 2).toUpperCase(), 'face');
+  initials(b, user.login);
   if (user.avatar?.startsWith('https://static-cdn.jtvnw.net/')) {
     const i = el(b, 'img');
     i.alt = '';
-    i.loading = 'lazy';
+    i.loading = a.id === 'oauth' ? 'eager' : 'lazy';
+    i.decoding = 'async';
     i.referrerPolicy = 'no-referrer';
     i.onerror = () => i.remove();
     i.src = user.avatar;
@@ -816,7 +839,12 @@ function portrait(a, w) {
   }
   return b;
 }
+// Refresh long-open directories on the normal site heartbeat. Keep paging and
+// an applied search on this tab only. A different account starts a new search.
+let directoryAt = 0,
+  lastRanking = null;
 function rankView(a, compact = false) {
+  directoryAt = Date.now();
   const params = new URLSearchParams();
   const names = [
     'Накопленный XP',
@@ -841,6 +869,11 @@ function rankView(a, compact = false) {
     search.type = 'search';
     search.maxLength = 25;
     search.setAttribute('aria-label', 'Ник Twitch');
+    if (lastRanking && lastRanking.login === me?.login) {
+      page = lastRanking.page;
+      search.value = lastRanking.search;
+      field.selectedIndex = lastRanking.index;
+    }
     controls.onsubmit = (e) => {
       e.preventDefault();
       page = 1;
@@ -850,10 +883,14 @@ function rankView(a, compact = false) {
       page = 1;
       draw();
     };
-    btn(controls, 'Найти', () => {}).type = 'submit';
+    const find = btn(controls, 'Найти', () => {});
+    find.type = 'submit';
+    symbol(find, 'search');
+    controls.classList.add('rank-filter');
   }
   const list = el(a, 'div', undefined, 'ranking');
   list.setAttribute('aria-live', 'polite');
+  if (compact) list.classList.add('mini-ranking');
   async function draw() {
     const id = ++serial;
     list.replaceChildren();
@@ -866,8 +903,9 @@ function rankView(a, compact = false) {
     );
     if ([1, 7, 8].includes(idx)) params.set('period', { 1: 'week', 7: 'month', 8: 'season' }[idx]);
     else params.delete('period');
-    params.set('page', page);
+    params.set('page', String(page));
     params.set('q', q);
+    if (!compact) lastRanking = { login: me?.login, page, search: search.value, index: idx };
     if (!/^[a-z0-9_]*$/i.test(q)) {
       list.textContent = 'Используй латинские буквы, цифры и знак подчёркивания.';
       return;
@@ -886,27 +924,40 @@ function rankView(a, compact = false) {
             : 'За всё время. ') +
             'Равные результаты делят место. В зачёте только положительные значения.',
         );
+      const units = idx === 3 ? ' Kr-36' : [0, 1, 2, 7, 8].includes(idx) ? ' XP' : '';
       if (data.mine) {
         const m = data.mine;
         el(
           list,
           'b',
           m.place
-            ? 'Моё место · №' + m.place + ' · ' + m.score + (m.listed ? '' : ' · видно только мне')
+            ? 'Моё место · №' +
+                m.place +
+                ' · ' +
+                m.score.toLocaleString('ru-RU') +
+                units +
+                (m.listed ? '' : ' · видно только мне')
             : 'Моё место появится после первого результата',
           'myplace',
         );
       }
       const podium = el(list, 'div', undefined, 'podium');
+      const standings = el(list, 'div', '', 'standings');
       for (const [i, x] of data.items.slice(0, compact ? 3 : 10).entries()) {
         const medal = i < 3 && page === 1 && !q && x.place <= 3;
-        const row = link(medal ? podium : list, 'viewer/' + x.login, '');
+        const row = link(medal ? podium : standings, 'viewer/' + x.login, '');
         row.className = 'player';
         row.dataset.place = x.place;
-        el(row, 'strong', '№' + x.place);
+        const rank = el(row, 'strong', '№' + x.place);
+        if (medal) symbol(rank, x.place === 1 ? 'crown' : 'achievements');
         face(row, x);
-        el(row, 'span', '@' + x.login);
-        el(row, 'b', x.score + (idx < 3 ? ' XP' : idx === 3 ? ' Kr-36' : ''));
+        const handle = el(row, 'span', '@' + x.login, 'player-name');
+        if (x.login === me?.login) {
+          row.classList.add('self');
+          el(handle, 'small', 'Вы');
+        }
+        el(row, 'b', x.score.toLocaleString('ru-RU') + units);
+        if (!medal) symbol(row, 'next', true);
       }
       if (!data.items.length) p(list, q ? 'Ник не найден.' : 'В этом зачёте пока нет результатов.');
       if (compact) link(list, 'top', 'Весь рейтинг →');
@@ -928,6 +979,7 @@ function rankView(a, compact = false) {
   draw();
 }
 async function publicCard(a) {
+  directoryAt = Date.now();
   const login = (location.hash.split('/')[1] || query || '').toLowerCase();
   const loading = p(a, 'Открываем профиль…');
   try {
@@ -983,7 +1035,6 @@ function eventSummary(a, w) {
 function home(w, catbox) {
   const board = reset('dashboard');
   document.querySelector('.hero').hidden = !!w;
-  reactorCard(board, w);
   const fast = reset('fast', 'Эксперимент');
   link(fast, 'experiment', 'Изучить условия →');
   link(fast, 'craft', 'Чертежи синтеза →');
@@ -1016,6 +1067,7 @@ function home(w, catbox) {
       craft: 'Синтез',
       reactor: 'Реактор',
     });
+    reactorCard(board, w);
     const g = el(board, 'div', undefined, 'shelf');
     const e = group(g, 'Событие');
     eventSummary(e, w);
@@ -1033,12 +1085,15 @@ function home(w, catbox) {
     const milestone = group(g, 'Ближайшее достижение');
     const stats = { ...w, items: Object.keys(w.inventory).length, seasons: w.seasons.length };
     const target = c.badges
-      .filter((x) => !w.grants.includes(x.name) && !w.legacy?.includes(x.name))
+      .filter(
+        (x) =>
+          !w.grants.includes(x.name) && !w.legacy?.includes(x.name) && (stats[x.key] || 0) < x.n,
+      )
       .sort((a, b) => (stats[b.key] || 0) / b.n - (stats[a.key] || 0) / a.n)[0];
     if (target) {
       p(milestone, target.title + ' · ' + (stats[target.key] || 0) + ' / ' + target.n);
       meter(milestone, stats[target.key] || 0, target.n);
-    } else p(milestone, 'Все открыты');
+    } else p(milestone, 'Все цели достигнуты');
     link(milestone, 'achievements', 'К достижениям →');
     const attempts = group(g, 'Сегодня');
     for (const k of ['capsule', 'experiment']) {
@@ -1227,8 +1282,16 @@ function meter(a, v, total) {
 }
 function switcher(a, values) {
   const box = el(a, 'div', undefined, 'options');
-  for (const [k, v] of Object.entries(values))
-    if (link(box, k, v) && route() === k) box.lastElementChild.setAttribute('aria-current', 'page');
+  box.setAttribute('role', 'navigation');
+  box.setAttribute(
+    'aria-label',
+    values.profile ? 'Разделы профиля' : values.top ? 'Рейтинги' : 'Разделы лаборатории',
+  );
+  box.dataset.tabs = values.profile ? 'profile' : values.top ? 'top' : 'tools';
+  for (const [k, v] of Object.entries(values)) {
+    const item = smallAction(box, k, v);
+    if (route() === k) item.setAttribute('aria-current', 'page');
+  }
 }
 function select(a, name, values) {
   const box = el(a, 'select');
@@ -1669,6 +1732,7 @@ function render() {
       'primary',
     );
   }
+  a.dataset.screen = k;
   $('home').hidden = k !== 'home';
   a.hidden = k === 'home';
   $('pet').hidden = k !== 'home' && k !== 'cat';
@@ -1920,6 +1984,15 @@ function render() {
       btn(q, w.settings.public ? 'Закрыть профиль' : 'Открыть профиль', () =>
         submit('privacy', !w.settings.public),
       );
+      if (me.rememberUntil) {
+        const until = new Date(me.rememberUntil * 1000).toLocaleDateString('ru-RU', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        });
+        p(q, 'Вход на этом устройстве сохранён до ' + until + '.');
+      }
+      if (me.renewOwner) btn(a, 'Подтвердить вход для управления каналом', login);
       if (me.role === 'owner')
         import('./panel.js').then((x) => {
           if (key === turn) x.panel(a, api);
@@ -1930,6 +2003,7 @@ function render() {
     return;
   }
   if (k === 'dress' && w) {
+    switcher(a, { ...tabs, dress: 'Гардероб' });
     const q = portrait(a, w);
     extraWardrobe(q, w);
     const sp = select(q, 'Специальность', c.specialties);
@@ -1984,81 +2058,10 @@ function render() {
   }
   if (k === 'craft') return craft(a, w);
   if (k === 'inbox') return inboxView(a);
-  const summary = k === 'profile' ? portrait(a, w) : el(a, 'div', '', 'compact-profile');
-  if (me.avatar?.startsWith('https://static-cdn.jtvnw.net/')) {
-    const img = el(summary, 'img');
-    img.alt = '';
-    img.src = me.avatar;
-  }
-  el(
-    summary,
-    'h3',
-    '@' +
-      me.login +
-      ' · ' +
-      c.ranks[Math.min(w.level - 1, c.ranks.length - 1)] +
-      ' · Ур. ' +
-      w.level,
-  );
-  if (k === 'profile') {
-    p(summary, [w.badge, w.title, w.settings.specialty].filter(Boolean).join(' · '));
-    el(summary, 'b', w.xp + ' XP доступно · ' + w.kr + ' Kr-36 · Репутация ' + w.rep);
-    if (w.level >= 100) p(summary, 'Максимальный уровень');
-    else {
-      meter(summary, w.life - c.levels[w.level - 1], c.levels[w.level] - c.levels[w.level - 1]);
-      p(summary, 'До следующего уровня ' + (c.levels[w.level] - w.life) + ' XP');
-    }
-    p(summary, 'Накоплено ' + w.life + ' XP');
-  }
+  profileCard(a, w, k === 'profile');
   switcher(a, { ...tabs, dress: 'Гардероб' });
   if (k === 'profile') {
-    reactorCard(a, w);
-    const progress = group(a, 'Мои результаты');
-    p(
-      progress,
-      'Мастерство реактора · ' +
-        Math.min(20, 1 + Math.floor((w.reactor?.points || 0) / 30)) +
-        ' · комбо ×' +
-        (w.maxCombo || 0),
-    );
-    for (const r of w.records || [])
-      p(progress, ['Штатный', 'Форсаж', 'Критический'][r.mode] + ' · ' + r.score + ' очков');
-    link(progress, 'reactor/history', 'История попыток →');
-    const rank = (k) => api('ranking?metric=life' + k).then((x) => x.mine);
-    Promise.all([rank(''), rank('&period=month')])
-      .then(([x, y]) => {
-        if (progress.isConnected && x && y)
-          p(progress, 'Общее место · ' + x.place + ' · за месяц активности +' + y.score + ' XP');
-      })
-      .catch(() => {
-        if (progress.isConnected) p(progress, 'Рейтинг пока недоступен');
-      });
-    p(
-      a,
-      (w.legacyUnknown ? 'Не менее ' : '') +
-        w.days +
-        ' активных дней · ' +
-        (w.completed || 0) +
-        ' заданий · ' +
-        new Set([...w.grants, ...(w.legacy || [])]).size +
-        ' достижений · ' +
-        Object.values(w.inventory).filter((x) => x > 0).length +
-        ' уникальных предметов',
-    );
-    p(a, 'Последнее достижение · ' + (w.grants.at(-1) || w.legacy?.at(-1) || 'Пока нет'));
-    p(
-      a,
-      'Сейчас доступны · ' +
-        (c.quests
-          .slice(0, 4)
-          .filter((_, i) => !w.day.quests.includes(i))
-          .join(', ') || 'Задания смены выполнены'),
-    );
-    link(a, 'cat', 'Доверие кота · ' + w.trust);
-    link(a, 'events', 'События · ' + w.events);
-    link(a, 'settings', 'Мои настройки');
-    link(a, 'dress', 'Оформить профиль →');
-    btn(a, 'Как это работает', () => tour());
+    profileDetails(a, w);
   } else if (k === 'history') {
     el(a, 'div').id = 'history';
     history().catch(() => notice('Журнал недоступен'));
@@ -2164,20 +2167,159 @@ document.querySelector('.skip-link').onclick = (e) => {
   e.preventDefault();
   $('main').focus();
 };
-function reactorCard(a, w) {
-  const b = group(a, 'Реактор Kr-36');
-  b.classList.add('launch-core');
-  p(
-    b,
-    c.season +
-      ' · ' +
-      (w?.reactor?.best
-        ? 'Личный рекорд · ' + w.reactor.best + ' очков'
-        : 'Поймай луч в светлом секторе'),
+function profileCard(a, w, expanded) {
+  const block = expanded ? portrait(a, w) : el(a, 'div', '', 'compact-profile');
+  block.classList.add('identity');
+  const headline = el(block, 'div', '', 'identity-person');
+  face(headline, me);
+  const name = el(headline, 'div', '', 'identity-name');
+  const level = el(name, 'div', '', 'rank-line');
+  el(level, 'span', 'Ур. ' + w.level, 'level-label');
+  el(level, 'span', c.ranks[Math.min(w.level - 1, c.ranks.length - 1)]);
+  el(name, 'h3', '@' + me.login);
+  if (!expanded) return;
+  const data = el(name, 'div', '', 'specialisms');
+  const seen = new Set();
+  for (const item of [w.badge, w.title, w.settings.specialty]) {
+    const label = item?.replace?.(/^\[|\]$/g, '').trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      el(data, 'span', label);
+    }
+  }
+  const wallet = el(block, 'div', '', 'figures');
+  for (const [key, label, value] of [
+    ['xp', 'Доступно XP', w.xp],
+    ['kr', 'Kr-36', w.kr],
+    ['rep', 'Репутация', w.rep],
+  ]) {
+    const metric = el(wallet, 'div', '', 'metric');
+    const prop = el(metric, 'span', label);
+    symbol(prop, key);
+    el(metric, 'b', value.toLocaleString('ru-RU'));
+  }
+  const xp = el(block, 'div', '', 'experience');
+  const line = el(xp, 'div', '', 'xp-legend');
+  const life = el(line, 'span', 'Накоплено ');
+  el(life, 'b', w.life.toLocaleString('ru-RU') + '\u00a0XP');
+  if (w.level >= 100) el(line, 'span', 'Максимальный уровень');
+  else {
+    const next = c.levels[w.level];
+    const total = next - c.levels[w.level - 1];
+    const rest = el(line, 'span', 'До ' + (w.level + 1) + ' уровня ');
+    el(rest, 'b', (next - w.life).toLocaleString('ru-RU') + '\u00a0XP');
+    meter(xp, w.life - c.levels[w.level - 1], total);
+  }
+}
+function smallAction(box, k, label, icon = k) {
+  const jump = link(box, k, label);
+  symbol(jump, icon);
+  return jump;
+}
+function profileDetails(a, w) {
+  const layout = el(a, 'div', '', 'profile-columns');
+  const left = el(layout, 'div', '', 'profile-section');
+  const right = el(layout, 'div', '', 'profile-section');
+  reactorCard(left, w);
+  const progress = group(left, 'Мои результаты');
+  progress.classList.add('stats-panel');
+  const numbers = el(progress, 'div', '', 'scores');
+  const play = ['Штатный', 'Форсаж', 'Критический'];
+  for (const [i, name] of play.entries()) {
+    const cell = el(numbers, 'div', '', 'score');
+    el(cell, 'span', name);
+    const record = w.records?.find((r) => r.mode === i)?.score;
+    el(cell, 'b', record == null ? '—' : record.toLocaleString('ru-RU'));
+    cell.setAttribute(
+      'aria-label',
+      name + (record == null ? ' · ещё нет попыток' : ' · ' + record + ' очков'),
+    );
+  }
+  const feats = el(progress, 'div', '', 'feats');
+  const master = el(feats, 'span', 'Мастерство ');
+  symbol(master, 'reactor');
+  el(master, 'b', Math.min(20, 1 + Math.floor((w.reactor?.points || 0) / 30)));
+  const combo = el(feats, 'span', 'Комбо ');
+  symbol(combo, 'xp');
+  el(combo, 'b', '×' + (w.maxCombo || 0));
+  link(progress, 'reactor/history', 'История попыток →');
+  const account = group(right, 'Активность');
+  account.classList.add('activity');
+  const standing = link(account, 'top', '');
+  standing.className = 'standing';
+  symbol(standing, 'top');
+  const position = el(standing, 'span', 'Место в общем топе');
+  const place = el(standing, 'b', '…');
+  const rows = el(account, 'div', '', 'stat-list');
+  const monthly = el(rows, 'div', '', 'xp-month');
+  symbol(monthly, 'xp');
+  el(monthly, 'span', 'За месяц');
+  const month = el(monthly, 'b', '…');
+  const rank = (k) => api('ranking?metric=life' + k).then((x) => x.mine);
+  Promise.all([rank(''), rank('&period=month')])
+    .then(([x, y]) => {
+      if (!account.isConnected) return;
+      position.textContent =
+        x?.listed === false ? 'Моё место · видно только мне' : 'Место в общем топе';
+      place.textContent = x?.place ? '№' + x.place : '—';
+      month.textContent = y?.score != null ? '+' + y.score.toLocaleString('ru-RU') + ' XP' : '—';
+    })
+    .catch(() => {
+      place.textContent = '—';
+      month.textContent = '—';
+    });
+  for (const [key, title, value] of [
+    ['days', 'Активных дней', (w.legacyUnknown ? '≥ ' : '') + w.days],
+    ['quests', 'Заданий выполнено', w.completed || 0],
+    ['achievements', 'Достижений', new Set([...w.grants, ...(w.legacy || [])]).size],
+    ['collection', 'Разных предметов', Object.values(w.inventory).filter((x) => x > 0).length],
+  ]) {
+    const cell = key === 'days' ? el(rows, 'div') : link(rows, key, '');
+    symbol(cell, key);
+    el(cell, 'span', title);
+    el(cell, 'b', String(value));
+  }
+  const recent = group(right, 'За эту смену');
+  recent.classList.add('recent');
+  const last = w.grants.at(-1) || w.legacy?.at(-1);
+  if (last) {
+    const award = el(recent, 'div', '', 'latest');
+    symbol(award, 'achievements');
+    const caption = el(award, 'div');
+    el(caption, 'small', 'Последнее достижение');
+    el(caption, 'b', last);
+  }
+  const available = c.quests.slice(0, 4).filter((_, i) => !w.day.quests.includes(i));
+  if (available.length) {
+    const goals = el(recent, 'div', '', 'goals');
+    for (const task of available) smallAction(goals, 'quests', task, 'next');
+  } else p(recent, 'Все задания смены выполнены');
+  const shortcuts = el(a, 'div', '', 'profile-links');
+  smallAction(shortcuts, 'cat', 'Доверие кота · ' + w.trust);
+  smallAction(shortcuts, 'events', 'События · ' + w.events);
+  smallAction(shortcuts, 'settings', 'Мои настройки');
+  smallAction(shortcuts, 'dress', 'Оформить профиль');
+  symbol(
+    btn(shortcuts, 'Как это работает', () => tour()),
+    'help',
   );
-  link(b, 'reactor', 'Играть →');
-  link(b, 'reactor/daily', 'Аномалия дня');
-  link(b, 'reactor/top', 'Зачёт');
+}
+
+function reactorCard(a, w) {
+  const b = group(a);
+  b.classList.add('launch-core');
+  const box = el(b, 'div', '', 'core-info');
+  const season = el(box, 'span', c.season, 'season-title');
+  symbol(season, 'reactor/top');
+  el(box, 'h3', 'Реактор Kr-36');
+  if (w?.reactor?.best) {
+    const pb = p(box, 'Личный рекорд ');
+    el(pb, 'b', w.reactor.best.toLocaleString('ru-RU') + ' очков');
+  } else p(box, 'Поймай луч в светлом секторе');
+  const actions = el(box, 'div', '', 'core-actions');
+  smallAction(actions, 'reactor', 'Играть', 'play');
+  link(actions, 'reactor/daily', 'Аномалия дня');
+  link(actions, 'reactor/top', 'Зачёт');
 }
 async function openCore(a, w) {
   const key = turn;
@@ -2257,7 +2399,9 @@ async function refresh(msg = '', quiet = false) {
     connected = true;
     weather(c);
     if (quiet) {
-      if (changed || expired) {
+      const directoryDue =
+        ['home', 'top', 'viewer'].includes(route()) && Date.now() - directoryAt >= 6 * 3600 * 1000;
+      if (changed || expired || directoryDue) {
         expired = false;
         preserve();
       }
@@ -2288,6 +2432,8 @@ async function refresh(msg = '', quiet = false) {
     if (error.status === 401 && token) {
       const previous = token;
       token = '';
+      lastRanking = null;
+      views.clear();
       me = messages = lastAction = null;
       if (previous.pub) await deviceStore('clear', previous).catch(() => {});
       if (cycle === request) return refresh(errors.AUTH);
@@ -2311,6 +2457,7 @@ async function refresh(msg = '', quiet = false) {
   }
 }
 addEventListener('hashchange', () => {
+  if ($('notice7').dataset.receipt && !lastAction) notice('');
   $('detail').close();
   if (c) {
     render();
@@ -2346,4 +2493,5 @@ if (changes) changes.onmessage = () => location.reload();
 addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
 });
+prepareFrame();
 restore();
