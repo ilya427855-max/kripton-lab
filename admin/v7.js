@@ -31,6 +31,10 @@ import { chat, relay, service, limit, top, settle } from './stream.js';
 import { refreshChannel, channel } from './twitch.js';
 import { control, report, role } from './control.js';
 export const site = 'https://ilya427855-max.github.io';
+// Actual rewards and weights are private to the server-side draw.
+function publicRules({ cost_xp, min_balance_xp, cooldown_seconds, daily_cap }) {
+  return { cost_xp, min_balance_xp, cooldown_seconds, daily_cap };
+}
 export async function register(env, uid, login, verified = false) {
   const db = env.DB,
     w = await wallet(db, uid),
@@ -328,8 +332,8 @@ async function route(req, env, u, t, admin) {
       season,
       welcome,
       timezone,
-      capsule,
-      experiment,
+      capsule: publicRules(capsule),
+      experiment: publicRules(experiment),
       catalog,
       quests,
       recipes,
