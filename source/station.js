@@ -551,8 +551,7 @@ function odds(a, w, k, action) {
     wrap = group(a);
   wrap.className = 'setup';
   scene(wrap, k);
-  const box = el(wrap, 'div'),
-    loss = Math.max(0, ...g.outcomes.map((o) => g.cost_xp - o.payout_xp));
+  const box = el(wrap, 'div');
   const info =
     g.cost_xp +
     ' XP · баланс от ' +
@@ -565,31 +564,12 @@ function odds(a, w, k, action) {
   p(box, info);
   if (w)
     p(box, 'В наличии ' + w.xp + ' XP · осталось попыток ' + Math.max(0, g.daily_cap - w.day[k]));
-  const risk = 'Максимальная потеря · ' + loss + ' XP. Участие добровольное.';
-  p(box, risk);
+  p(box, 'Результат случайный. Можно потерять XP.');
   const why = reason(w, k);
   if (w?.[k] > status.time) timer(box, w[k]);
-  link(box, 'history', 'Последние результаты →');
+  if (w) link(box, 'history', 'Моя история →');
   if (why) p(box, why);
   if (w && !w.settings.risk) link(box, 'settings', 'Настройки профиля');
-  btn(box, 'Правила и вероятности', () => {
-    const d = detail('Правила и вероятности');
-    p(d, info);
-    p(d, risk + ' Итог равен выплате за вычетом цены.');
-    const table = el(d, 'table');
-    for (const [i, row] of [
-      ['Исход', 'Шанс', 'XP', 'Итог'],
-      ...g.outcomes.map((o) => [
-        o.name,
-        o.weight_bps / 100 + '%',
-        o.payout_xp,
-        o.payout_xp - g.cost_xp,
-      ]),
-    ].entries()) {
-      const tr = el(table, 'tr');
-      for (const x of row) el(tr, i ? 'td' : 'th', x);
-    }
-  });
   action(
     box,
     k,
@@ -1547,7 +1527,7 @@ function tour(first = false) {
 function help(a) {
   p(a, 'Траты XP не снижают уровень. Для игры в реакторе не нужно тратить XP или Kr-36.');
   link(a, 'reactor', 'Игра и правила реактора →');
-  link(a, 'lab', 'Правила и вероятности в лаборатории →');
+  link(a, 'lab', 'Правила лаборатории →');
   link(a, 'settings', 'Управление публичностью →');
   p(
     a,
@@ -1602,7 +1582,7 @@ function help(a) {
     ],
     [
       'Какие правила?',
-      'Используй свой профиль Twitch. Не автоматизируй действия. Шансы и возможные потери указаны в лаборатории до подтверждения.',
+      'Используй свой профиль Twitch. Не автоматизируй действия. Перед подтверждением проверь цену попытки. В капсуле и эксперименте можно потерять игровые XP.',
     ],
     [
       'Что делать, если пропала связь?',
@@ -1638,18 +1618,9 @@ function render() {
         if (!token) return login();
         if (['capsule', 'experiment', 'recycle', 'craft', 'buy'].includes(kind)) {
           const d = detail(label);
-          if (c[kind]?.outcomes) {
+          if (kind === 'capsule' || kind === 'experiment') {
             p(d, 'Цена ' + c[kind].cost_xp + ' XP · в наличии ' + w.xp + ' XP');
-            for (const x of c[kind].outcomes)
-              p(
-                d,
-                x.name +
-                  ' · ' +
-                  x.weight_bps / 100 +
-                  '% · итог ' +
-                  (x.payout_xp - c[kind].cost_xp) +
-                  ' XP',
-              );
+            p(d, 'Можно потерять до ' + c[kind].cost_xp + ' XP. Уровень сохранится.');
           } else
             p(
               d,

@@ -135,9 +135,19 @@ try {
           path: 'test-results/' + route.replace('/', '-') + '-' + width + '.png',
         });
       if (route === 'capsule' || route === 'experiment') {
-        assert.equal(await p.locator('table:visible').count(), 0);
-        await p.getByRole('button', { name: 'Правила и вероятности', exact: true }).click();
-        assert.equal(await p.locator('#detail tr').count(), 13);
+        const hidden = /Правила и (вероятности|результаты)|шанс|выплата, XP|исход|вес исхода|weight_bps|%|RTP|NaN|undefined/iu;
+        assert.equal(await p.locator('#page table, #page [data-odds]').count(), 0);
+        assert.doesNotMatch(await p.locator('#page').textContent(), hidden);
+        if ([320, 1366].includes(width))
+          await p.screenshot({ path: 'test-results/clean-' + route + '-' + width + '.png' });
+        await p.locator('#page .setup .primary').click();
+        await p.locator('#detail[open]').waitFor();
+        assert.equal(await p.locator('#detail table, #detail tr').count(), 0);
+        const text = await p.locator('#detail').textContent();
+        assert.doesNotMatch(text, hidden);
+        assert.match(text, /Цена \d+ XP/);
+        assert.match(text, /Можно потерять до \d+ XP/);
+        assert.equal(await p.locator('#detail').getByText('Подтвердить', { exact: true }).count(), 1);
         await p.keyboard.press('Escape');
       }
       if (route === 'achievements') {
