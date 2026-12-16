@@ -142,7 +142,9 @@ export function fourPawPose(dt, duration) {
   const bob = -3.5 * (1 - Math.cos(cycle * Math.PI * 4)) * mix;
   const legs = [];
   // A short, forward-facing weight-shift/step on the cushion, not screen roaming.
-  for (const [side, rear, offset] of [[-1, true, 0], [1, true, .5], [-1, false, .25], [1, false, .75]]) {
+  /** @type {[number, boolean, number][]} */
+  const steps = [[-1, true, 0], [1, true, .5], [-1, false, .25], [1, false, .75]];
+  for (const [side, rear, offset] of steps) {
     const p = (cycle + offset) % 1;
     const swing = p >= .60 ? ease((p - .60) / .40) : 0;
     const stride = (p < .60 ? 1 - 2 * p / .60 : -1 + 2 * swing) * (rear ? 9 : 13) * mix;

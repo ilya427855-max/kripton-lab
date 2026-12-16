@@ -29,6 +29,8 @@ import {
 } from './economy.js';
 import { chat, relay, service, limit, top, settle } from './stream.js';
 import { refreshChannel, channel } from './twitch.js';
+import { refreshAvatars, avatarURL } from './avatars.js';
+import { devicePrefix, rememberSeconds, verifyGrant } from './device.js';
 import { control, report, role } from './control.js';
 import { attemptSummary } from './luck.js';
 export const site = 'https://ilya427855-max.github.io';
@@ -185,7 +187,8 @@ async function verifyViewerSignature(pub, sig, payload) {
   );
   check(valid, 'AUTH', 401);
 }
-async function viewerSession(db, req, u, b, t) {
+async function viewerSession(env, req, u, b, t) {
+  const db = env.DB;
   const auth = req.headers.get('Authorization') || '';
   let token, proof;
   if (auth.startsWith('KR36 ')) {
@@ -204,8 +207,9 @@ async function viewerSession(db, req, u, b, t) {
   }
   const user = await one(
     db,
-    'SELECT uid,login,avatar FROM v7_sessions WHERE token=? AND expires>?',
+    "SELECT s.uid,s.login,s.avatar,s.token,s.expires,(SELECT h.at FROM v7_heartbeat h WHERE h.name='grant:'||s.uid) AS checkedAt FROM v7_sessions s WHERE token IN (?,?) AND expires>? ORDER BY expires DESC LIMIT 1",
     token,
+    proof ? devicePrefix + token.slice(7) : token,
     t,
   );
   check(user, 'AUTH', 401);
@@ -213,7 +217,11 @@ async function viewerSession(db, req, u, b, t) {
     const result = await sql(db, 'INSERT OR IGNORE INTO v7_seen VALUES(?,?)', proof, t + 300).run();
     check(result.meta.changes, 'REPLAY', 409);
   }
-  return { user, token };
+  const stored = user.token;
+  const remembered = !!proof && stored.startsWith(devicePrefix);
+  const recheck = remembered && t >= user.expires - rememberSeconds + 3600;
+  if (recheck && u.pathname !== '/v7/logout') await verifyGrant(env, user, t);
+  return { user, token: stored, remembered, recheck };
 }
 async function route(req, env, u, t, admin) {
   const db = env.DB,
@@ -231,7 +239,7 @@ async function route(req, env, u, t, admin) {
     if (bearer) {
       uid = ext
         ? await extensionUser(env, bearer, t)
-        : (await viewerSession(db, req, u, input, t)).user.uid;
+        : (await viewerSession(env, req, u, input, t)).user.uid;
       await limit(db, 'rx-api:' + uid, t, 45, 60);
       if (ext && p.endsWith('/state') && m === 'GET' && !(await wallet(db, uid))) {
         const login = await helixLogin(env, uid, t);
@@ -386,9 +394,14 @@ async function route(req, env, u, t, admin) {
     if (!req.headers.get('Authorization')) return ranking(db, await config(db), u, t);
   }
   const a = admin && o === env.ADMIN_ORIGIN ? await admin() : null;
-  const { user, token } = a
-    ? { user: { uid: a.owner_id, login: a.owner_login }, token: null }
-    : await viewerSession(db, req, u, b, t);
+  const { user, token, remembered, recheck } = a
+    ? {
+        user: { uid: a.owner_id, login: a.owner_login },
+        token: null,
+        remembered: false,
+        recheck: false,
+      }
+    : await viewerSession(env, req, u, b, t);
   const uid = user.uid;
   await limit(db, 'user:' + uid, t, 60, 60);
   if (p === '/v7/ranking' && m === 'GET') return ranking(db, await config(db), u, t, uid);
@@ -398,15 +411,20 @@ async function route(req, env, u, t, admin) {
       'ORIGIN',
       403,
     );
+    const remember = b.remember === '30d';
+    check(remember || b.remember === undefined);
     await verifyViewerSignature(b.pub, b.signature, [
       site,
       'device',
       req.headers.get('Authorization'),
+      ...(remember ? ['30d'] : []),
     ]);
     const updated = await one(
       db,
-      'UPDATE OR IGNORE v7_sessions SET token=? WHERE token=? AND expires>? RETURNING expires',
-      'device:' + b.pub,
+      'UPDATE OR IGNORE v7_sessions SET token=?,expires=min(expires,?)+? WHERE token=? AND expires>? RETURNING expires',
+      (remember ? devicePrefix : 'device:') + b.pub,
+      t + 3600,
+      remember ? rememberSeconds - 3600 : 0,
       token,
       t,
     );
@@ -417,6 +435,7 @@ async function route(req, env, u, t, admin) {
     await sql(db, 'DELETE FROM v7_sessions WHERE token=?', token).run();
     return { ok: true };
   }
+  if (p === '/v7/admin') check(!recheck, 'REAUTH', 403);
   if (p === '/v7/admin' && m === 'POST') return control(env, uid, b, t);
   if (p === '/v7/admin') {
     check(role(env, uid) === 'owner', 'ROLE', 403);
@@ -427,7 +446,7 @@ async function route(req, env, u, t, admin) {
     const w = await one(
       db,
       `
-      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT max(score) FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND rules=${rules}) reactorBest,(SELECT json_group_array(json_object('mode',mode,'score',score)) FROM (SELECT mode,max(score) score FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND challenge='' AND rules=${rules} GROUP BY mode)) records,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
+      SELECT w.xp,w.kr,w.life,w.rep,w.data,w.banned,(SELECT avatar FROM kr36_portal WHERE pid=w.pid) savedAvatar,(SELECT max(score) FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND rules=${rules}) reactorBest,(SELECT json_group_array(json_object('mode',mode,'score',score)) FROM (SELECT mode,max(score) score FROM rx_runs r WHERE r.pid=w.pid AND status='valid' AND challenge='' AND rules=${rules} GROUP BY mode)) records,(SELECT inherited FROM kr36_portal WHERE pid=w.pid) inherited,(SELECT count(*) FROM v7_contribution WHERE pid=w.pid AND event=(SELECT id FROM v7_events ORDER BY rowid DESC LIMIT 1)) contribution,
         json_extract(c.body,'$.timezone') AS timezone,json_extract(c.body,'$.season') AS season,
         NOT EXISTS(SELECT 1 FROM kr36_visits WHERE uid=p.twitch_id) AS onboarding,
         (SELECT json_group_array(json_object('name',name,'at',at))
@@ -441,8 +460,11 @@ async function route(req, env, u, t, admin) {
     );
     return {
       login: user.login,
-      avatar: user.avatar,
-      role: role(env, uid),
+      avatar: avatarURL(w?.savedAvatar) || avatarURL(user.avatar),
+      role: recheck ? null : role(env, uid),
+      ...(remembered
+        ? { rememberUntil: user.expires, renewOwner: !!(recheck && role(env, uid) === 'owner') }
+        : {}),
       onboarding: !!w?.onboarding,
       dates: w ? JSON.parse(w.dates) : [],
       profile: w
@@ -538,8 +560,9 @@ async function route(req, env, u, t, admin) {
       /^[a-f0-9-]{36}$/.test(b.id) &&
       Object.keys(b).every((k) => ['id', 'kind', 'arg', 'version'].includes(k)) &&
       (b.version === undefined ||
-        (['capsule','experiment'].includes(b.kind) && Number.isSafeInteger(b.version) &&
-         b.version === b.arg?.version)),
+        (['capsule', 'experiment'].includes(b.kind) &&
+          Number.isSafeInteger(b.version) &&
+          b.version === b.arg?.version)),
   );
   if (b.kind === 'craft') check(b.arg && Number.isInteger(b.arg.version), 'STALE', 409);
   if (b.kind === 'contribute') await limit(db, 'puzzle:' + uid, t, 5, 60);
@@ -588,12 +611,20 @@ export async function scheduled(event, env) {
   await currentEvent(db, t);
   await settle(db, t);
   await settleCore(db, t);
+  // Image failures never suspend game settlement, sessions, or cleanup.
+  await refreshAvatars(env, t).catch(() => {});
+
   await db.batch(
     ['v7_seen', 'v7_sessions']
       .map((k) => sql(db, 'DELETE FROM ' + k + ' WHERE expires<?', t))
       .concat(
         sql(db, 'DELETE FROM v7_rate WHERE at<?', t - 3600),
-        sql(db, "DELETE FROM v7_heartbeat WHERE name<>'twitch' AND at<?", t - 120),
+        sql(
+          db,
+          "DELETE FROM v7_heartbeat WHERE name NOT IN ('twitch','avatar-sync') AND at<? AND (name NOT LIKE 'grant:%' OR at<=?)",
+          t - 120,
+          t - 3600,
+        ),
       ),
   );
 }

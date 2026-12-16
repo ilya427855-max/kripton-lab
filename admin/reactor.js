@@ -1,6 +1,7 @@
 import { one, rows, sql, config, wallet, apply, guard, hash } from './economy.js';
 import { check, dateKeys, int } from './catalog.js';
 import { limit } from './stream.js';
+import { avatarURL } from './avatars.js';
 import {
   rules,
   span,
@@ -108,7 +109,7 @@ export async function board(db, u, cal, pid) {
     items: JSON.parse(row.items).map((x) => ({
       ...x,
       login: x.login || 'Скрытый игрок',
-      avatar: x.avatar?.startsWith('https://static-cdn.jtvnw.net/') ? x.avatar : null,
+      avatar: avatarURL(x.avatar),
     })),
   };
 }

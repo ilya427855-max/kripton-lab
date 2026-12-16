@@ -1,6 +1,6 @@
 import { check, level, dateKeys } from './catalog.js';
 import { one, rows, sql } from './economy.js';
-const avatar = (url) => (url?.startsWith('https://static-cdn.jtvnw.net/') ? url : null);
+import { avatarURL as avatar } from './avatars.js';
 const scores = {
   life: ['level', 'w.life'],
   xp: ['balance', 'w.xp'],

@@ -1,3 +1,4 @@
+import { signInAvatar } from './avatars.js';
 import { level } from './catalog.js';
 import { api, site, register, scheduled } from './v7.js';
 import { sql, one } from './economy.js';
@@ -557,21 +558,7 @@ async function handle(req, env) {
       loginPattern.test(owner.login)
     ) {
       await register(env, owner.user_id, owner.login, true);
-      const profile = await fetch('https://api.twitch.tv/helix/users', {
-        headers: {
-          Authorization: 'Bearer ' + tokens.access_token,
-          'Client-ID': env.TWITCH_CLIENT_ID,
-        },
-        signal: AbortSignal.timeout(5000),
-      });
-      const avatar = profile.ok ? (await profile.json()).data?.[0]?.profile_image_url : '';
-      if (avatar?.startsWith('https://static-cdn.jtvnw.net/'))
-        await sql(
-          env.DB,
-          'INSERT INTO kr36_portal(pid,avatar) SELECT profile_id,? FROM kr36_v4_profiles WHERE twitch_id=? ON CONFLICT(pid) DO UPDATE SET avatar=excluded.avatar',
-          avatar,
-          owner.user_id,
-        ).run();
+      const avatar=await signInAvatar(env,owner.user_id,tokens.access_token);
       const ticket = random();
       await sql(
         env.DB,
