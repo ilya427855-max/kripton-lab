@@ -158,6 +158,16 @@ export async function chat(env, b, t, c, register) {
         ? 'Лаборатория открыта'
         : 'Доступен только просмотр',
     );
+  if (k === 'эксперимент' || k === 'капсула') {
+    const kind = k === 'капсула' ? 'capsule' : 'experiment';
+    if (c[kind].cost_xp === 0) {
+      if (!c.flags[kind] || c.mode !== 'normal' || c.safe || c.frozen)
+        return reply('Попытки временно недоступны');
+      return reply(
+        'Без платы за запуск · можно потерять XP · подтверди на сайте ' + site + '#' + kind,
+      );
+    }
+  }
   if (k === 'капсула')
     return reply(
       c.flags.capsule && c.mode === 'normal' && !c.safe && !c.frozen

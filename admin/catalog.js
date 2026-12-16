@@ -1,4 +1,5 @@
 import base from './balance.json' with { type: 'json' };
+import { exactLuck, maximumLoss, luckEdition } from './luck.js';
 export const levels = [...base.level_thresholds_1_10];
 while (levels.length < 100) levels.push(levels.at(-1) + 800 + 100 * (levels.length - 10));
 export const level = (x) => levels.filter((t) => x >= t).length;
@@ -65,6 +66,7 @@ export const badges = Object.entries({
 export const release = '7.2.0';
 export const defaults = {
   ...base,
+  attemptEdition: 'classic',
   version: '7.0.0',
   mode: 'maintenance',
   safe: true,
@@ -148,6 +150,8 @@ export const int = (x, min = 0, max = 2147483647) =>
   Number.isSafeInteger(x) && x >= min && x <= max;
 export function validate(c) {
   check(c?.overlay);
+  if (!Object.hasOwn(c, 'attemptEdition')) c.attemptEdition = 'classic';
+  check(['classic', luckEdition].includes(c.attemptEdition));
   c.overlay = { ...defaults.overlay, ...c.overlay };
   const o = c.overlay;
   check(
@@ -167,17 +171,18 @@ export function validate(c) {
       int(o.spacing, 1, 24) &&
       int(o.lines, 1, 8),
   );
-  function shape(a, b) {
+  function shape(a, b, field = '') {
     check(typeof a === typeof b && a !== null);
     if (typeof b === 'object') {
       check(
         Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length,
       );
-      for (const k of Object.keys(b)) shape(a[k], b[k]);
+      for (const k of Object.keys(b)) shape(a[k], b[k], k);
     }
     if (typeof b === 'string')
       check(a.trim().length > 0 && a.length < 140 && !/[<>\x00-\x1f]/.test(a));
-    if (typeof b === 'number') check(int(a, 0, 100000) || (a >= 0 && a <= 2 && Number.isFinite(a)));
+    if (typeof b === 'number')
+      check(int(a, field === 'payout_xp' ? -250 : 0, 100000) || (a >= 0 && a <= 2 && Number.isFinite(a)));
   }
   shape(c, defaults);
   check(
@@ -199,8 +204,10 @@ export function validate(c) {
   const stats = {};
   for (const k of ['capsule', 'experiment']) {
     const g = c[k];
+    const luck = g.cost_xp === 0;
+    check(luck === (c.attemptEdition === luckEdition));
     check(
-      int(g.cost_xp, 1, 1000) &&
+      (luck ? exactLuck(g, k) : int(g.cost_xp, 1, 1000)) &&
         int(g.min_balance_xp, Math.max(250, g.cost_xp)) &&
         int(g.daily_cap, 1, base[k].daily_cap) &&
         int(g.cooldown_seconds, base[k].cooldown_seconds),
@@ -212,17 +219,17 @@ export function validate(c) {
       check(
         o.id === base[k].outcomes[i].id &&
           int(o.weight_bps, 1, 10000) &&
-          int(o.payout_xp, 0, 10000),
+          int(o.payout_xp, luck ? -maximumLoss(k) : 0, 10000),
       );
       sum += o.weight_bps;
       ev += o.weight_bps * o.payout_xp;
       if (o.payout_xp < g.cost_xp) loss += o.weight_bps;
     });
-    check(sum === 10000);
+    check(sum === 10000 && (!luck || ev === 20 * sum));
     stats[k] = {
       payout: ev / 10000,
       net: ev / 10000 - g.cost_xp,
-      rtp: ev / 100 / g.cost_xp,
+      rtp: luck ? null : ev / 100 / g.cost_xp,
       loss: loss / 100,
     };
   }

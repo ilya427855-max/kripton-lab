@@ -30,11 +30,8 @@ import {
 import { chat, relay, service, limit, top, settle } from './stream.js';
 import { refreshChannel, channel } from './twitch.js';
 import { control, report, role } from './control.js';
+import { attemptSummary } from './luck.js';
 export const site = 'https://ilya427855-max.github.io';
-// Actual rewards and weights are private to the server-side draw.
-function publicRules({ cost_xp, min_balance_xp, cooldown_seconds, daily_cap }) {
-  return { cost_xp, min_balance_xp, cooldown_seconds, daily_cap };
-}
 export async function register(env, uid, login, verified = false) {
   const db = env.DB,
     w = await wallet(db, uid),
@@ -332,8 +329,8 @@ async function route(req, env, u, t, admin) {
       season,
       welcome,
       timezone,
-      capsule: publicRules(capsule),
-      experiment: publicRules(experiment),
+      capsule: attemptSummary('capsule', capsule),
+      experiment: attemptSummary('experiment', experiment),
       catalog,
       quests,
       recipes,
@@ -539,7 +536,10 @@ async function route(req, env, u, t, admin) {
         'contribute',
       ].includes(b.kind) &&
       /^[a-f0-9-]{36}$/.test(b.id) &&
-      Object.keys(b).every((k) => ['id', 'kind', 'arg'].includes(k)),
+      Object.keys(b).every((k) => ['id', 'kind', 'arg', 'version'].includes(k)) &&
+      (b.version === undefined ||
+        (['capsule','experiment'].includes(b.kind) && Number.isSafeInteger(b.version) &&
+         b.version === b.arg?.version)),
   );
   if (b.kind === 'craft') check(b.arg && Number.isInteger(b.arg.version), 'STALE', 409);
   if (b.kind === 'contribute') await limit(db, 'puzzle:' + uid, t, 5, 60);

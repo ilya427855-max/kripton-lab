@@ -1,4 +1,5 @@
 import { adminCore } from './reactor.js';
+import { effectiveAttempts } from './luck.js';
 import { channel } from './twitch.js';
 import { check, validate, int, release } from './catalog.js';
 import {
@@ -139,7 +140,7 @@ export async function control(env, actor, b, t) {
   } else if (['rollback', 'publish', 'draft', 'safe', 'mute', 'hold'].includes(op)) {
     check(['safe', 'mute', 'hold'].includes(op) || r === 'owner', 'ROLE', 403);
     let body = ['safe', 'mute', 'hold'].includes(op)
-      ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', c.v)).body)
+      ? effectiveAttempts(JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', c.v)).body),c.v)
       : op === 'rollback'
         ? JSON.parse((await one(db, 'SELECT body FROM v7_config WHERE v=?', b.v))?.body || 'null')
         : b.config;

@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { schema } from '../tools/schema.js';
 import { defaults } from '../admin/catalog.js';
-export function fixture(n = 1) {
+export function fixture(n = 1, { historic = false } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE kr36_v4_profiles(profile_id INTEGER PRIMARY KEY,twitch_id TEXT UNIQUE,twitch_login TEXT,source_key TEXT,active_days INTEGER,identity_kind TEXT,experiments INTEGER,accidents INTEGER,title TEXT,badge TEXT);
 CREATE TABLE kr36_v4_balances(profile_id INTEGER PRIMARY KEY,xp INTEGER,isotopes INTEGER,revision INTEGER DEFAULT 0);
@@ -14,6 +14,7 @@ INSERT INTO kr36_v4_balances VALUES(${i},500,10,0);`);
   db.exec(schema);
   db.exec(schema);
   const c = structuredClone(defaults);
+  if (historic) delete c.attemptEdition;
   c.safe = false;
   c.mode = 'normal';
   c.flags.capsule = true;

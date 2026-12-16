@@ -1,5 +1,6 @@
 import { earnedTitles } from './atelier.js';
 import { care, puzzle } from './care.js';
+import { confirmedAttempt, effectiveAttempts, luckEdition } from './luck.js';
 import { expand, goals, reactorBadges } from './atelier.js';
 import {
   defaults,
@@ -24,7 +25,7 @@ export const hash = async (text) =>
   ).join('');
 export async function config(db) {
   const r = await one(db, 'SELECT * FROM v7_control JOIN v7_config USING(v) WHERE id=1');
-  const c = JSON.parse(r.body);
+  const c = effectiveAttempts(JSON.parse(r.body), r.v);
   return {
     ...c,
     overlay: { ...defaults.overlay, ...c.overlay },
@@ -406,6 +407,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
       flag(kind);
       check(d.settings.risk, 'OPT_IN', 403);
       const g = c[kind];
+      check(confirmedAttempt(kind, g, c.v, arg), 'STALE', 409);
       check(w.xp >= g.min_balance_xp, 'BALANCE', 409);
       check(day[kind] < g.daily_cap && t >= (d[kind] || 0), 'COOLDOWN', 429);
       if (kind === 'experiment') d.experiments++;
@@ -765,6 +767,7 @@ async function commitAction(db, uid, id, kind, arg, t, actor) {
     if (w.inherited) extra.push(s('UPDATE kr36_portal SET inherited=0 WHERE pid=?', pid));
     const r = {
       ...(run ? { run } : {}),
+      ...((kind === 'capsule' || kind === 'experiment') && !cost ? { attempt: luckEdition } : {}),
       news,
       id,
       kind,
